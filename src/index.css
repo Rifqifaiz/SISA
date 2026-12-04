@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-surface font-sans text-body text-ink antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid #16697a;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Bingkai HP: penuh di HP asli, 390 × 844 di layar ≥ 500 px */
+  .phone-stage {
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #f7fafb;
+  }
+  .phone {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #f7fafb;
+    display: flex;
+    flex-direction: column;
+  }
+  @media (min-width: 500px) {
+    .phone-stage {
+      padding: 24px;
+    }
+    .phone {
+      width: 390px;
+      height: min(844px, calc(100dvh - 48px));
+      border-radius: 44px;
+      box-shadow:
+        0 0 0 10px #0b2b3c,
+        0 8px 24px rgba(11, 43, 60, 0.14);
+    }
+  }
+
+  .card {
+    @apply rounded-card bg-card shadow-card;
+  }
+  .input {
+    @apply h-12 w-full rounded-input border border-line bg-card px-3.5 text-body text-ink outline-none transition duration-200 placeholder:text-ink-3 focus:border-mid focus:ring-4 focus:ring-tint-2;
+  }
+  .chip {
+    @apply inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-label transition duration-200;
+  }
+  .chip-on {
+    @apply border-mid bg-mid text-white;
+  }
+  .chip-off {
+    @apply border-line bg-card text-ink-2 active:bg-tint;
+  }
+  .glass {
+    @apply border border-white/[0.18] bg-white/[0.12] text-white;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, #e8f5f3 0px, #c9f3ea 80px, #e8f5f3 160px);
+    background-size: 400px 100%;
+    @apply animate-shimmer rounded-input;
+  }
+  .scroll-area {
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar {
+    display: none;
+  }
+  .snap-row {
+    scrollbar-width: none;
+  }
+  .snap-row::-webkit-scrollbar {
+    display: none;
+  }
+}
