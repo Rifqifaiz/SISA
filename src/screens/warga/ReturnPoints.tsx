@@ -1,49 +1,57 @@
+import { useMemo, useRef, useState } from 'react';
 import { Clock, MapPin, Navigation, Recycle } from 'lucide-react';
 import { Screen } from '../../components/Screen';
-import { Button } from '../../components/Button';
-import { RETURN_POINTS, isOpenNow } from '../../data/pharmacies';
+import { RealMap, type MapReturnPoint } from '../../components/RealMap';
+import { RETURN_POINTS, distanceKmBetween, isOpenNow } from '../../data/pharmacies';
 import { cx, fmtNum } from '../../lib/format';
 import { useSisa } from '../../store/SisaContext';
 import { WargaHeader } from './shared';
 
-/** Ilustrasi peta (bukan peta asli). */
-function MapIllustration() {
-  return (
-    <div className="relative h-44 overflow-hidden rounded-card bg-tint" role="img" aria-label="Ilustrasi peta apotek mitra (bukan peta asli)">
-      <svg viewBox="0 0 350 176" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
-        <rect width="350" height="176" fill="#E8F5F3" />
-        <rect x="18" y="22" width="70" height="44" rx="8" fill="#C9F3EA" />
-        <rect x="232" y="102" width="96" height="56" rx="8" fill="#C9F3EA" />
-        <rect x="120" y="120" width="60" height="40" rx="8" fill="#C9F3EA" />
-        <path d="M0 96 C80 90 140 70 210 76 S320 96 350 88" stroke="#FFFFFF" strokeWidth="14" fill="none" />
-        <path d="M190 0 C186 60 200 120 186 176" stroke="#FFFFFF" strokeWidth="12" fill="none" />
-        <path d="M0 150 C60 140 100 120 130 100" stroke="#FFFFFF" strokeWidth="8" fill="none" />
-        <path d="M260 0 C250 40 270 60 300 76" stroke="#FFFFFF" strokeWidth="8" fill="none" />
-        <path d="M30 0 L60 176" stroke="#A8E8DB" strokeWidth="4" strokeDasharray="6 6" fill="none" />
-      </svg>
-      {RETURN_POINTS.map((p, i) => (
-        <span
-          key={p.id}
-          className={cx(
-            'absolute grid h-7 w-7 -translate-x-1/2 -translate-y-full place-items-center rounded-full rounded-bl-none text-[12px] font-bold shadow-card',
-            i === 0 ? 'bg-deep text-white' : 'bg-mid text-white',
-          )}
-          style={{ left: `${p.x}%`, top: `${p.y + 10}%`, transform: 'translate(-50%, -100%) rotate(-45deg)' }}
-        >
-          <span style={{ transform: 'rotate(45deg)' }}>{i + 1}</span>
-        </span>
-      ))}
-      <span className="absolute left-[46%] top-[62%] grid h-5 w-5 place-items-center rounded-full bg-card shadow-card" aria-hidden>
-        <span className="h-2.5 w-2.5 rounded-full bg-light ring-4 ring-tint-2" />
-      </span>
-      <span className="absolute bottom-2 right-2 rounded-full bg-card/90 px-2 py-0.5 text-[11px] text-ink-2">Ilustrasi, bukan peta asli</span>
-    </div>
-  );
-}
-
 export default function ReturnPoints() {
   const { showToast } = useSisa();
-  const now = new Date();
+  const [selectedId, setSelectedId] = useState<string | null>(RETURN_POINTS[0]?.id ?? null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const mapWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const points: MapReturnPoint[] = useMemo(() => {
+    const now = new Date();
+    const mapped = RETURN_POINTS.map((p) => ({
+      ...p,
+      computedKm: userLocation ? distanceKmBetween(userLocation, p) : p.distanceKm,
+      open: isOpenNow(p, now),
+    }));
+    if (userLocation) {
+      mapped.sort((a, b) => a.computedKm - b.computedKm);
+    }
+    return mapped.map((p, i) => ({ ...p, rank: i + 1 }));
+  }, [userLocation]);
+
+  const handleLocateClick = () => {
+    if (!('geolocation' in navigator)) {
+      showToast('Browser tidak mendukung akses lokasi');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        showToast('Jarak dihitung dari lokasi Anda');
+      },
+      () => {
+        setLocating(false);
+        showToast('Izin lokasi belum aktif, menampilkan area Depok');
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
+    );
+  };
+
+  const handleSelectCard = (id: string) => {
+    setSelectedId(id);
+    mapWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
   return (
     <Screen nav="warga" header={<WargaHeader subtitle="Kembalikan sisa obat ke apotek mitra, jangan dibuang." />}>
       <div className="space-y-4 px-5 pb-6 pt-4">
@@ -61,41 +69,72 @@ export default function ReturnPoints() {
           ))}
         </ol>
 
-        <MapIllustration />
+        <div ref={mapWrapRef} className="space-y-1.5">
+          <RealMap
+            points={points}
+            selectedId={selectedId}
+            userLocation={userLocation}
+            locating={locating}
+            onSelect={setSelectedId}
+            onLocateClick={handleLocateClick}
+          />
+          <p className="text-[11px] text-ink-2">
+            Peta interaktif OpenStreetMap (geser, zoom, atau ketuk pin). Titik apotek masih data simulasi.
+          </p>
+        </div>
 
         <h2 className="text-h2 text-deep">Apotek mitra terdekat</h2>
         <div className="space-y-3">
-          {RETURN_POINTS.map((p, i) => {
-            const open = isOpenNow(p, now);
+          {points.map((p) => {
+            const active = p.id === selectedId;
+            const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
             return (
-              <article key={p.id} className="card p-4">
-                <div className="flex items-start gap-3">
-                  <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-full text-small font-bold text-white', i === 0 ? 'bg-deep' : 'bg-mid')}>
-                    {i + 1}
+              <article
+                key={p.id}
+                className={cx(
+                  'card p-4 transition duration-200',
+                  active && 'ring-2 ring-mid',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectCard(p.id)}
+                  className="flex w-full items-start gap-3 text-left"
+                >
+                  <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-full text-small font-bold text-white', active || p.rank === 1 ? 'bg-deep' : 'bg-mid')}>
+                    {p.rank}
                   </span>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-body font-semibold text-ink">{p.name}</h3>
                     <p className="flex items-center gap-1 text-small text-ink-2">
-                      <MapPin size={13} /> {p.area} · {fmtNum(p.distanceKm, 1)} km
+                      <MapPin size={13} /> {p.area} · {fmtNum(p.computedKm, 1)} km
                     </p>
                     <p className="mt-0.5 flex items-center gap-1 text-small text-ink-2">
                       <Clock size={13} /> {p.hours}
-                      <span className={cx('ml-1 rounded-full px-2 text-[11px] font-medium leading-5', open ? 'bg-tint-2 text-deep' : 'bg-surface text-ink-2')}>
-                        {open ? 'Buka' : 'Tutup'}
+                      <span className={cx('ml-1 rounded-full px-2 text-[11px] font-medium leading-5', p.open ? 'bg-tint-2 text-deep' : 'bg-surface text-ink-2')}>
+                        {p.open ? 'Buka' : 'Tutup'}
                       </span>
                     </p>
                   </div>
+                </button>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCard(p.id)}
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-button border border-line bg-surface px-3 text-small font-medium text-deep transition active:scale-[0.98]"
+                  >
+                    Lihat di peta
+                  </button>
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-button border-[1.5px] border-mid bg-card px-3 text-small font-semibold text-mid transition active:scale-[0.98]"
+                  >
+                    <Navigation size={15} />
+                    Petunjuk arah
+                  </a>
                 </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  block
-                  className="mt-3"
-                  icon={<Navigation size={16} />}
-                  onClick={() => showToast(`Simulasi: petunjuk arah ke ${p.name}`)}
-                >
-                  Petunjuk arah (simulasi)
-                </Button>
               </article>
             );
           })}

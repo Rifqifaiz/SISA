@@ -90,4 +90,22 @@
   .snap-row::-webkit-scrollbar {
     display: none;
   }
+
+  .leaflet-container {
+    font-family: 'Poppins', system-ui, sans-serif;
+  }
+  .sisa-map-pin {
+    background: transparent;
+    border: none;
+  }
+  .leaflet-popup-content-wrapper {
+    border-radius: 14px;
+    box-shadow: 0 6px 18px rgba(11, 43, 60, 0.16);
+  }
+  .leaflet-popup-content {
+    margin: 10px 12px;
+  }
+  .leaflet-control-attribution {
+    font-size: 9px;
+  }
 }

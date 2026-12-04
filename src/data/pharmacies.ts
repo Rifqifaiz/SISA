@@ -46,7 +46,7 @@ export const SEED_PHARMACIES: SeedPharmacy[] = [
   { id: 'APT-BGR-018', name: 'Apotek Bogor Barat Farma', region: 'Bogor', kecamatan: 'Bogor Barat' },
 ];
 
-/** Titik pengembalian untuk warga (C2). Posisi x/y dalam persen pada ilustrasi peta. */
+/** Titik pengembalian untuk warga (C2) dengan koordinat peta nyata (area Depok & Jakarta Selatan). */
 export interface ReturnPoint {
   id: string;
   name: string;
@@ -55,17 +55,29 @@ export interface ReturnPoint {
   hours: string;
   openHour: number;
   closeHour: number;
-  x: number;
-  y: number;
+  lat: number;
+  lng: number;
 }
 
 export const RETURN_POINTS: ReturnPoint[] = [
-  { id: 'APT-DPK-014', name: 'Apotek Sehat Margonda', area: 'Beji, Depok', distanceKm: 0.6, hours: '07.00–22.00', openHour: 7, closeHour: 22, x: 56, y: 44 },
-  { id: 'APT-DPK-021', name: 'Apotek Tirta Beji', area: 'Beji, Depok', distanceKm: 1.2, hours: '08.00–21.00', openHour: 8, closeHour: 21, x: 34, y: 30 },
-  { id: 'APT-DPK-033', name: 'Apotek Nusa Sukmajaya', area: 'Sukmajaya, Depok', distanceKm: 3.4, hours: '24 jam', openHour: 0, closeHour: 24, x: 78, y: 66 },
-  { id: 'APT-DPK-061', name: 'Apotek Pancoran Mas Medika', area: 'Pancoran Mas, Depok', distanceKm: 4.1, hours: '08.00–20.00', openHour: 8, closeHour: 20, x: 24, y: 72 },
-  { id: 'APT-JKS-008', name: 'Apotek Lenteng Agung Sehat', area: 'Jagakarsa, Jakarta Selatan', distanceKm: 6.8, hours: '07.00–21.00', openHour: 7, closeHour: 21, x: 70, y: 14 },
+  { id: 'APT-DPK-014', name: 'Apotek Sehat Margonda', area: 'Beji, Depok', distanceKm: 0.6, hours: '07.00–22.00', openHour: 7, closeHour: 22, lat: -6.3728, lng: 106.8322 },
+  { id: 'APT-DPK-021', name: 'Apotek Tirta Beji', area: 'Beji, Depok', distanceKm: 1.2, hours: '08.00–21.00', openHour: 8, closeHour: 21, lat: -6.3785, lng: 106.8188 },
+  { id: 'APT-DPK-033', name: 'Apotek Nusa Sukmajaya', area: 'Sukmajaya, Depok', distanceKm: 3.4, hours: '24 jam', openHour: 0, closeHour: 24, lat: -6.3945, lng: 106.8475 },
+  { id: 'APT-DPK-061', name: 'Apotek Pancoran Mas Medika', area: 'Pancoran Mas, Depok', distanceKm: 4.1, hours: '08.00–20.00', openHour: 8, closeHour: 20, lat: -6.3982, lng: 106.8095 },
+  { id: 'APT-JKS-008', name: 'Apotek Lenteng Agung Sehat', area: 'Jagakarsa, Jakarta Selatan', distanceKm: 6.8, hours: '07.00–21.00', openHour: 7, closeHour: 21, lat: -6.3318, lng: 106.8342 },
 ];
+
+/** Hitung jarak permukaan bumi (km) antara dua titik koordinat dengan rumus Haversine. */
+export function distanceKmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
 
 export function isOpenNow(p: ReturnPoint, now = new Date()): boolean {
   const h = now.getHours() + now.getMinutes() / 60;
