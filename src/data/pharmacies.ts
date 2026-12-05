@@ -7,8 +7,8 @@ export const OWN_PHARMACY = {
   city: 'Depok',
   region: 'Depok' as Region,
   kecamatan: 'Beji',
-  pharmacist: 'apt. Nadia Rahma, S.Farm.',
-  pharmacistShort: 'apt. Nadia',
+  pharmacist: 'apt. Rifqi, S.Farm.',
+  pharmacistShort: 'apt. Rifqi',
   address: 'Jl. Margonda Raya (alamat simulasi), Beji, Depok',
 };
 

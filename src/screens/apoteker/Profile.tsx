@@ -42,7 +42,7 @@ export default function Profile() {
     >
       <div className="space-y-4 px-5 py-5">
         <section className="card flex items-center gap-4 p-4">
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-sisa-grad text-h2 text-white">NR</span>
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-sisa-grad text-h2 text-white">R</span>
           <div className="min-w-0">
             <p className="text-h2 text-deep">{OWN_PHARMACY.pharmacist}</p>
             <p className="text-small text-ink-2">Apoteker penanggung jawab</p>
