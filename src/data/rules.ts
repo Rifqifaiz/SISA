@@ -93,6 +93,7 @@ export const CONTAINERS: Record<ContainerKey, { title: string; detail: string; f
 };
 
 export const PACKAGING_RULES = [
+  { item: 'Narkotika & Psikotropika (khusus)', route: 'Dipisah · pemusnahan khusus' },
   { item: 'Kemasan sekunder (dus, brosur)', route: 'Wadah Daur Ulang' },
   { item: 'Kemasan primer (blister, botol) berisi obat', route: 'Ikut wadah B3' },
   { item: 'Blister kosong rumah tangga', route: 'Jalur OLAH' },

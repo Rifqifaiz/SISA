@@ -22,8 +22,10 @@ export default function Olah() {
   const n = parseDecimal(value);
   const valid = Number.isFinite(n) && n > 0 && (unit === 'kg' ? n <= 100 : Number.isInteger(n) && n <= 5000);
   const weightKg = valid ? (unit === 'kg' ? n : Math.round(n * KG_PER_SHEET * 1000) / 1000) : 0;
-  const aluKg = Math.round(weightKg * 0.18 * 1000) / 1000;
-  const pvcKg = Math.max(0, Math.round((weightKg - aluKg) * 1000) / 1000);
+  const aluMinKg = Math.round(weightKg * 0.1 * 1000) / 1000;
+  const aluMaxKg = Math.round(weightKg * 0.12 * 1000) / 1000;
+  const pvcMinKg = Math.round(weightKg * 0.88 * 1000) / 1000;
+  const pvcMaxKg = Math.round(weightKg * 0.9 * 1000) / 1000;
 
   const save = () => {
     if (!valid) return;
@@ -128,21 +130,25 @@ export default function Olah() {
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-input bg-card p-2.5">
                   <p className="flex items-center gap-1 text-[11px] font-medium text-ink-2">
-                    <Droplets size={13} className="text-mid" /> Foil aluminium (~18%)
+                    <Droplets size={13} className="text-mid" /> Aluminium (±10–12%)
                   </p>
-                  <p className="mt-0.5 text-body font-bold text-deep">{fmtKg(aluKg, 3)}</p>
+                  <p className="mt-0.5 text-small font-bold text-deep">
+                    {fmtKg(aluMinKg, 3)} – {fmtKg(aluMaxKg, 3)}
+                  </p>
                   <p className="text-[11px] text-ink-2">umpan sintesis tawas lab</p>
                 </div>
                 <div className="rounded-input bg-card p-2.5">
                   <p className="flex items-center gap-1 text-[11px] font-medium text-ink-2">
-                    <Recycle size={13} className="text-mid" /> Plastik PVC (~82%)
+                    <Recycle size={13} className="text-mid" /> Plastik PVC (±88–90%)
                   </p>
-                  <p className="mt-0.5 text-body font-bold text-deep">{fmtKg(pvcKg, 3)}</p>
+                  <p className="mt-0.5 text-small font-bold text-deep">
+                    {fmtKg(pvcMinKg, 3)} – {fmtKg(pvcMaxKg, 3)}
+                  </p>
                   <p className="text-[11px] text-ink-2">ke pendaur ulang polimer</p>
                 </div>
               </div>
               <p className="text-[11px] text-ink-2">
-                Rasio referensi kemasan blister standar; skala lab dan mutu tawas belum memenuhi seluruh SNI (masih dioptimasi).
+                Basis ±10–12% Al dalam blister utuh (Agarwal dkk., 2020); skala lab dan mutu tawas belum memenuhi seluruh SNI (masih dioptimasi).
               </p>
             </div>
           )}
