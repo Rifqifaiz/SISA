@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Clock, MapPin, Navigation, Recycle } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ChevronRight, Clock, Gift, MapPin, Navigation, Recycle } from 'lucide-react';
 import { Screen } from '../../components/Screen';
 import { RealMap, type MapReturnPoint } from '../../components/RealMap';
 import { RETURN_POINTS, distanceKmBetween, isOpenNow } from '../../data/pharmacies';
@@ -8,7 +9,9 @@ import { useSisa } from '../../store/SisaContext';
 import { WargaHeader } from './shared';
 
 export default function ReturnPoints() {
-  const { showToast } = useSisa();
+  const { showToast, pointsBalance } = useSisa();
+  const { kode = 'SISA-CONTOH' } = useParams();
+  const { search } = useLocation();
   const [selectedId, setSelectedId] = useState<string | null>(RETURN_POINTS[0]?.id ?? null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -139,6 +142,22 @@ export default function ReturnPoints() {
             );
           })}
         </div>
+
+        <Link
+          to={`/warga/${kode}/poin${search}`}
+          className="card flex items-center gap-3 border border-mid/25 bg-tint/60 p-4 active:shadow-lift"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sisa-grad text-white">
+            <Gift size={19} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-small font-semibold text-deep">Klaim +15 s.d. +20 Poin SISA di Apotek</span>
+            <span className="block text-[12px] text-ink-2">
+              Minta QR klaim dari apoteker saat menyerahkan obat sisa · Saldo: <b>{pointsBalance} poin</b>
+            </span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-mid" />
+        </Link>
 
         <div className="flex gap-3 rounded-card bg-tint p-4">
           <Recycle size={18} className="mt-0.5 shrink-0 text-mid" />

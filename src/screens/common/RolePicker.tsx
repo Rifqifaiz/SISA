@@ -19,7 +19,7 @@ const ROLES: Role[] = [
   },
   {
     title: 'Warga',
-    desc: 'Pengingat minum obat dan lokasi pengembalian obat sisa. Tanpa login.',
+    desc: 'Pengingat minum obat, peta apotek mitra, & klaim Poin SISA. Tanpa login.',
     to: '/warga',
     Icon: QrCode,
   },

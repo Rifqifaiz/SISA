@@ -79,7 +79,7 @@ export interface PointToken {
   code: string;
   points: number;
   label: string;
-  pillar: Pillar | 'EDUKASI';
+  pillar: Pillar | 'EDUKASI' | 'MISI';
   date: string;
   entryId?: string;
 }
@@ -89,8 +89,11 @@ export interface RedeemedVoucher {
   code: string;
   rewardId: string;
   title: string;
+  category: 'Layanan Farmasi' | 'Bank Sampah' | 'Perlengkapan' | 'Dampak Lingkungan';
   partner: string;
   cost: number;
   date: string;
   used?: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
 }

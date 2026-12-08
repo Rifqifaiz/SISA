@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, Package, Pill, QrCode, Recycle, ScanLine, Trash2 } from 'lucide-react';
+import { ChevronRight, Gift, Package, Pill, QrCode, Recycle, ScanLine, Trash2 } from 'lucide-react';
 import { RoleSwitch, Screen, SectionTitle } from '../../components/Screen';
 import { Logo } from '../../components/Logo';
 import { StatCard } from '../../components/StatCard';
@@ -12,7 +12,8 @@ import { useSisa } from '../../store/SisaContext';
 
 export default function Home() {
   const nav = useNavigate();
-  const { entries } = useSisa();
+  const { entries, vouchers } = useSisa();
+  const pendingClaims = vouchers.filter((v) => !v.used).length;
   const now = new Date();
   const stats = useMemo(() => todayStats(entries, OWN_PHARMACY.id), [entries]);
   const recent = useMemo(() => entries.filter((e) => e.pharmacyId === OWN_PHARMACY.id).slice(0, 5), [entries]);
@@ -84,6 +85,25 @@ export default function Home() {
             <span className="flex-1 text-[15px] font-semibold text-mid">Setor Blister Kosong</span>
             <span className="rounded-full bg-tint px-2 py-0.5 text-label text-mid">OLAH</span>
             <ChevronRight size={20} className="text-mid" strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            onClick={() => nav('/apoteker/poin')}
+            className="flex h-[56px] w-full items-center gap-3 rounded-btn border border-line bg-card px-4 text-left shadow-card transition duration-200 active:bg-tint"
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-tint text-deep">
+              <Gift size={19} strokeWidth={2} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold text-deep">Poin & Verifikasi Klaim Warga</span>
+              <span className="block truncate text-[11px] text-ink-2">Terbitkan QR poin & terima klaim voucher</span>
+            </span>
+            {pendingClaims > 0 && (
+              <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[11px] font-bold text-deep ring-1 ring-inset ring-warn">
+                {pendingClaims} klaim
+              </span>
+            )}
+            <ChevronRight size={19} className="shrink-0 text-ink-3" strokeWidth={2} />
           </button>
         </section>
 

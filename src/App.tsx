@@ -14,6 +14,7 @@ import Olah from './screens/apoteker/Olah';
 import History from './screens/apoteker/History';
 import EntryDetail from './screens/apoteker/EntryDetail';
 import Profile from './screens/apoteker/Profile';
+import ApotekerPoin from './screens/apoteker/ApotekerPoin';
 import Reminder from './screens/warga/Reminder';
 import ReturnPoints from './screens/warga/ReturnPoints';
 import Education from './screens/warga/Education';
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="/apoteker/riwayat/:id" element={<EntryDetail />} />
               <Route path="/apoteker/dasbor" element={<Dashboard variant="apoteker" />} />
               <Route path="/apoteker/profil" element={<Profile />} />
+              <Route path="/apoteker/poin" element={<ApotekerPoin />} />
 
               <Route path="/warga" element={<WargaEntry />} />
               <Route path="/warga/:kode" element={<Reminder />} />
