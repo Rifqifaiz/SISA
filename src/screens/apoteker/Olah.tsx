@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Droplets, Recycle } from 'lucide-react';
+import { Droplets, Gift, Recycle } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { OlahFlow } from '../../components/OlahFlow';
@@ -27,10 +27,11 @@ export default function Olah() {
   const pvcMinKg = Math.round(weightKg * 0.88 * 1000) / 1000;
   const pvcMaxKg = Math.round(weightKg * 0.9 * 1000) / 1000;
 
-  const save = () => {
+  const save = (withQrPoin = false) => {
     if (!valid) return;
+    const id = `u-${Date.now()}`;
     const e: OlahEntry = {
-      id: `u-${Date.now()}`,
+      id,
       pillar: 'OLAH',
       date: new Date().toISOString(),
       region: OWN_PHARMACY.region,
@@ -43,16 +44,21 @@ export default function Olah() {
     };
     addEntry(e);
     showToast(`Tercatat · ${fmtKg(weightKg)} blister → OLAH`);
-    nav('/apoteker');
+    nav(withQrPoin ? `/apoteker/riwayat/${id}?qrpoin=1` : '/apoteker');
   };
 
   return (
     <Screen
       header={<AppHeader title="Setor Blister Kosong" chip={<PillarChip pillar="OLAH" />} back="/apoteker" />}
       footer={
-        <Button block disabled={!valid} icon={<Recycle size={18} />} onClick={save}>
-          Catat
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" disabled={!valid} icon={<Gift size={17} />} onClick={() => save(true)}>
+            Catat + QR Poin
+          </Button>
+          <Button disabled={!valid} icon={<Recycle size={18} />} onClick={() => save(false)}>
+            Catat
+          </Button>
+        </div>
       }
     >
       <div className="space-y-4 px-5 py-5">

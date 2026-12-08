@@ -1,7 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Droplets, Pill, Recycle, ScanLine, ShieldAlert, Trash2, type LucideIcon } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { CheckCircle2, ChevronLeft, ChevronRight, Droplets, Gift, Pill, Recycle, ScanLine, ShieldAlert, Trash2, type LucideIcon } from 'lucide-react';
 import { Screen } from '../../components/Screen';
+import { Button } from '../../components/Button';
 import { cx } from '../../lib/format';
+import { useSisa } from '../../store/SisaContext';
 import { WargaHeader } from './shared';
 
 interface Card {
@@ -55,6 +58,10 @@ const CARDS: Card[] = [
 export default function Education() {
   const [idx, setIdx] = useState(0);
   const row = useRef<HTMLDivElement>(null);
+  const { kode = 'SISA-CONTOH' } = useParams();
+  const { search } = useLocation();
+  const { isCodeClaimed, claimPointToken, showToast, pointsBalance } = useSisa();
+  const eduClaimed = isCodeClaimed('EDU-LITERASI');
 
   const go = (i: number) => {
     const el = row.current;
@@ -114,6 +121,47 @@ export default function Education() {
           >
             <ChevronRight size={20} />
           </button>
+        </div>
+
+        <div className="mt-4 px-5">
+          {eduClaimed ? (
+            <Link
+              to={`/warga/${kode}/poin${search}`}
+              className="card flex items-center justify-between gap-3 p-3.5 text-small active:shadow-lift"
+            >
+              <span className="flex items-center gap-2 font-medium text-deep">
+                <CheckCircle2 size={18} className="shrink-0 text-ok" />
+                Poin literasi sudah diklaim · Saldo {pointsBalance} poin
+              </span>
+              <span className="font-semibold text-mid">Buka Poin →</span>
+            </Link>
+          ) : (
+            <div className="card flex items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0">
+                <p className="text-small font-semibold text-deep">Bonus Literasi Edukasi (+5 poin)</p>
+                <p className="text-[11px] text-ink-2">
+                  {idx === CARDS.length - 1 ? 'Seluruh kartu selesai dibaca!' : `Geser sampai kartu ke-${CARDS.length} untuk klaim`}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                disabled={idx < CARDS.length - 1}
+                icon={<Gift size={15} />}
+                onClick={() => {
+                  claimPointToken({
+                    code: 'EDU-LITERASI',
+                    points: 5,
+                    label: 'Menyelesaikan 3 kartu edukasi limbah obat & AMR',
+                    pillar: 'EDUKASI',
+                    date: new Date().toISOString(),
+                  });
+                  showToast('+5 Poin SISA literasi edukasi diklaim!');
+                }}
+              >
+                +5 Poin
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </Screen>

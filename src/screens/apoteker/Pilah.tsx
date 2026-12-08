@@ -4,6 +4,7 @@ import {
   Camera,
   CheckCircle2,
   FileText,
+  Gift,
   ImageUp,
   Layers,
   Lock,
@@ -621,7 +622,9 @@ export default function Pilah() {
     };
     addEntry(e);
     showToast('Tersimpan · ±30 detik');
-    nav(next === 'meso' ? `/segera/efek-samping?entry=${id}` : next);
+    if (next === 'meso') nav(`/segera/efek-samping?entry=${id}`);
+    else if (next === 'qrpoin') nav(`/apoteker/riwayat/${id}?qrpoin=1`);
+    else nav(next);
   };
 
   const back = () => {
@@ -1271,6 +1274,10 @@ export default function Pilah() {
             </div>
           ))}
         </section>
+
+        <Button variant="secondary" block icon={<Gift size={18} />} onClick={() => save('qrpoin')}>
+          Simpan & tampilkan QR +15 Poin Warga
+        </Button>
 
         {reason === 'Efek samping' && (
           <Button variant="secondary" block icon={<FileText size={18} />} onClick={() => save('meso')}>

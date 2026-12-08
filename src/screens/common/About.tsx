@@ -15,6 +15,7 @@ const LIMITS: [string, string][] = [
   ['Penghitungan tablet otomatis dari foto', 'Pengembangan lanjutan'],
   ['Integrasi barcode 2D BPOM / basis data resmi', 'Usulan pengembangan'],
   ['Laporan efek samping (farmakovigilans)', 'Prototipe draf MESO anonim (ditinjau apoteker)'],
+  ['Poin SISA (apresiasi warga & bank sampah)', 'Prototipe berfungsi (token QR anonim & voucher mitra)'],
 ];
 
 const TEAM: [string, string][] = [

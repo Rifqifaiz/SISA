@@ -11,7 +11,7 @@ import { DOSE_TIMES, WargaHeader, useWargaPlan } from './shared';
 export default function Reminder() {
   const plan = useWargaPlan();
   const { search } = useLocation();
-  const { doses, toggleDose, showToast } = useSisa();
+  const { doses, toggleDose, showToast, pointsBalance, isCodeClaimed, claimPointToken } = useSisa();
   const taken = doses[plan.code] ?? [];
   const isTaken = (i: number) => Boolean(taken[i]);
   const takenCount = Array.from({ length: plan.total }, (_, i) => isTaken(i)).filter(Boolean).length;
@@ -175,12 +175,39 @@ export default function Reminder() {
           <ChevronRight size={20} className="text-ink-3" />
         </Link>
 
-        <Link to="/segera/poin-sisa" className="flex items-center gap-3 rounded-card border border-dashed border-line p-4 active:bg-tint">
-          <Gift size={20} className="shrink-0 text-mid" />
-          <span className="flex-1 text-small text-ink-2">
-            <b className="text-ink">Poin SISA</b> · segera hadir (usulan pengembangan)
+        {done && !isCodeClaimed(`TERAPI-${plan.code}`) && (
+          <section className="card flex items-center justify-between gap-3 border border-mid/30 bg-tint p-4">
+            <div className="min-w-0">
+              <p className="text-body font-semibold text-deep">Bonus +20 Poin SISA siap diklaim!</p>
+              <p className="text-small text-ink-2">Apresiasi karena menuntaskan jadwal terapi obat sampai habis.</p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                claimPointToken({
+                  code: `TERAPI-${plan.code}`,
+                  points: 20,
+                  label: `Tuntas jadwal terapi ${plan.product.name} (${plan.code})`,
+                  pillar: 'CEGAH',
+                  date: new Date().toISOString(),
+                });
+                showToast('+20 Poin SISA berhasil diklaim!');
+              }}
+            >
+              Klaim
+            </Button>
+          </section>
+        )}
+
+        <Link to={`${base}/poin${search}`} className="card flex items-center gap-3 p-4 active:shadow-lift">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sisa-grad text-white">
+            <Gift size={21} />
           </span>
-          <ChevronRight size={18} className="text-ink-3" />
+          <span className="flex-1">
+            <span className="block text-body font-semibold text-ink">Poin SISA · {pointsBalance} poin</span>
+            <span className="block text-small text-ink-2">Tukar konsultasi apoteker & tabungan bank sampah</span>
+          </span>
+          <ChevronRight size={20} className="text-ink-3" />
         </Link>
       </div>
     </Screen>

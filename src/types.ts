@@ -74,3 +74,23 @@ export interface OlahEntry extends BaseEntry {
 }
 
 export type Entry = CegahEntry | PilahEntry | OlahEntry;
+
+export interface PointToken {
+  code: string;
+  points: number;
+  label: string;
+  pillar: Pillar | 'EDUKASI';
+  date: string;
+  entryId?: string;
+}
+
+export interface RedeemedVoucher {
+  id: string;
+  code: string;
+  rewardId: string;
+  title: string;
+  partner: string;
+  cost: number;
+  date: string;
+  used?: boolean;
+}

@@ -1,10 +1,11 @@
-import { useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { ExternalLink, FileText, Lock, Package, Printer, Recycle, TriangleAlert } from 'lucide-react';
+import { ExternalLink, FileText, Gift, Lock, Package, Printer, Recycle, TriangleAlert } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { RiskBadge } from '../../components/RiskBadge';
+import { Sheet } from '../../components/Sheet';
 import { OlahFlow } from '../../components/OlahFlow';
 import { entryRisk, entryTitle } from '../../components/EntryRow';
 import { productById } from '../../data/products';
@@ -13,7 +14,8 @@ import { fmtDateLong, fmtKg, fmtTime } from '../../lib/format';
 import { isAntibioticEntry } from '../../lib/stats';
 import { wargaPath, wargaUrl } from '../../lib/qr';
 import { printCegahReceipt } from '../../lib/printReport';
-import { useSisa } from '../../store/SisaContext';
+import { tokenForEntry, useSisa } from '../../store/SisaContext';
+import { buildPointQrPayload } from '../warga/PoinSisa';
 
 function Rows({ rows }: { rows: [string, string][] }) {
   return (
@@ -30,9 +32,11 @@ function Rows({ rows }: { rows: [string, string][] }) {
 
 export default function EntryDetail() {
   const { id } = useParams();
+  const { search } = useLocation();
   const nav = useNavigate();
   const { entries } = useSisa();
   const qrBoxRef = useRef<HTMLDivElement | null>(null);
+  const [showPointQr, setShowPointQr] = useState(() => new URLSearchParams(search).get('qrpoin') === '1');
   const e = entries.find((x) => x.id === id);
   const header = <AppHeader title="Detail entri" back="/apoteker/riwayat" />;
 
@@ -46,9 +50,46 @@ export default function EntryDetail() {
 
   const risk = entryRisk(e);
   const when = `${fmtDateLong(new Date(e.date))}, ${fmtTime(e.date)}`;
+  const pointToken = tokenForEntry(e);
 
   return (
-    <Screen header={header}>
+    <Screen
+      header={header}
+      overlay={
+        showPointQr &&
+        pointToken && (
+          <Sheet title="QR Klaim Poin SISA Warga" onClose={() => setShowPointQr(false)}>
+            <div className="flex flex-col items-center text-center">
+              <span className="rounded-full bg-tint px-3 py-1 text-label font-semibold text-mid">
+                +{pointToken.points} Poin · Pilar {pointToken.pillar}
+              </span>
+              <div className="mt-4 rounded-card border border-line bg-card p-3.5">
+                <QRCodeSVG
+                  value={buildPointQrPayload(pointToken.code, pointToken.points, pointToken.pillar)}
+                  size={184}
+                  fgColor="#0B2B3C"
+                  bgColor="#FFFFFF"
+                  level="M"
+                />
+              </div>
+              <p className="mt-3 font-mono text-[22px] font-bold tracking-[2px] text-deep">{pointToken.code}</p>
+              <p className="mt-1 text-small text-ink-2">
+                Warga dapat memindai QR ini atau mengetik kode di menu <b>Warga → Poin</b> untuk mengklaim{' '}
+                <b>+{pointToken.points} poin</b> tanpa nama/nomor telepon.
+              </p>
+              <div className="mt-4 grid w-full grid-cols-2 gap-2">
+                <Button variant="secondary" size="sm" onClick={() => nav('/warga/SISA-CONTOH/poin')}>
+                  Buka Poin Warga
+                </Button>
+                <Button size="sm" onClick={() => setShowPointQr(false)}>
+                  Selesai
+                </Button>
+              </div>
+            </div>
+          </Sheet>
+        )
+      }
+    >
       <div className="space-y-4 px-5 py-5">
         <section className="card p-4">
           <div className="flex items-center gap-2">
@@ -97,6 +138,11 @@ export default function EntryDetail() {
               <p className="text-small font-medium text-ink">Interpretasi sisa adalah indikasi, bukan diagnosis.</p>
               <p className="text-small text-ink-2">{RULES_NOTE}</p>
             </section>
+            {pointToken && (
+              <Button variant="secondary" block icon={<Gift size={18} />} onClick={() => setShowPointQr(true)}>
+                Tampilkan QR +{pointToken.points} Poin SISA untuk Warga
+              </Button>
+            )}
             {e.reason === 'Efek samping' && (
               <Button
                 variant="secondary"
@@ -180,6 +226,11 @@ export default function EntryDetail() {
                 ['Sumber', e.source],
               ]}
             />
+            {pointToken && (
+              <Button variant="secondary" block icon={<Gift size={18} />} onClick={() => setShowPointQr(true)}>
+                Tampilkan QR +{pointToken.points} Poin SISA untuk Warga
+              </Button>
+            )}
             <OlahFlow />
           </>
         )}

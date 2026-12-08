@@ -17,6 +17,7 @@ import Profile from './screens/apoteker/Profile';
 import Reminder from './screens/warga/Reminder';
 import ReturnPoints from './screens/warga/ReturnPoints';
 import Education from './screens/warga/Education';
+import PoinSisa from './screens/warga/PoinSisa';
 import { wargaPath } from './lib/qr';
 
 // Dasbor memuat recharts: dipisah agar layar lain cepat terbuka.
@@ -35,6 +36,12 @@ function WargaEntry() {
   return <Navigate to={latestCegah ? wargaPath(latestCegah) : '/warga/SISA-CONTOH'} replace />;
 }
 
+function WargaPoinEntry() {
+  const { latestCegah } = useSisa();
+  const code = latestCegah?.code ?? 'SISA-CONTOH';
+  return <Navigate to={`/warga/${code}/poin`} replace />;
+}
+
 export default function App() {
   return (
     <HashRouter>
@@ -45,6 +52,7 @@ export default function App() {
               <Route path="/" element={<Splash />} />
               <Route path="/peran" element={<RolePicker />} />
               <Route path="/tentang" element={<About />} />
+              <Route path="/segera/poin-sisa" element={<WargaPoinEntry />} />
               <Route path="/segera/:fitur" element={<ComingSoon />} />
 
               <Route path="/apoteker/login" element={<Login />} />
@@ -61,6 +69,7 @@ export default function App() {
               <Route path="/warga/:kode" element={<Reminder />} />
               <Route path="/warga/:kode/kembalikan" element={<ReturnPoints />} />
               <Route path="/warga/:kode/edukasi" element={<Education />} />
+              <Route path="/warga/:kode/poin" element={<PoinSisa />} />
 
               <Route path="/pemantau" element={<Dashboard variant="pemantau" />} />
               <Route path="*" element={<Navigate to="/peran" replace />} />

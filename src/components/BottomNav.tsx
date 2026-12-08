@@ -1,5 +1,5 @@
 import { NavLink, useLocation, useParams } from 'react-router-dom';
-import { Bell, History, Home, LayoutDashboard, Leaf, MapPin, UserRound, type LucideIcon } from 'lucide-react';
+import { Bell, Gift, History, Home, LayoutDashboard, Leaf, MapPin, UserRound, type LucideIcon } from 'lucide-react';
 import { cx } from '../lib/format';
 
 interface Item {
@@ -70,6 +70,7 @@ export function WargaNav() {
         { to: `${base}${search}`, label: 'Pengingat', Icon: Bell, end: true },
         { to: `${base}/kembalikan${search}`, label: 'Kembalikan', Icon: MapPin },
         { to: `${base}/edukasi${search}`, label: 'Edukasi', Icon: Leaf },
+        { to: `${base}/poin${search}`, label: 'Poin', Icon: Gift },
       ]}
     />
   );
