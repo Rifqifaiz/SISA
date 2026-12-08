@@ -1,3 +1,4 @@
+import { INDONESIAN_MEDICINES } from '../data/indonesianMedicines';
 import { productById } from '../data/products';
 import { KECAMATAN } from '../data/pharmacies';
 import { REASONS, type Entry, type PilahEntry, type Reason, type Region } from '../types';
@@ -7,8 +8,12 @@ export type RegionFilter = Region | 'Semua';
 
 const DAY = 86400000;
 
+const dictById = (id: string) => INDONESIAN_MEDICINES.find((m) => m.id === id);
+
 export const isAntibioticEntry = (e: PilahEntry) =>
-  productById(e.productId)?.antibiotic ?? e.atc.toUpperCase().startsWith('J01');
+  productById(e.productId)?.antibiotic ??
+  dictById(e.productId)?.antibiotic ??
+  e.atc.toUpperCase().startsWith('J01');
 
 export function filterEntries(entries: Entry[], region: RegionFilter, days: number, now = new Date()): Entry[] {
   const from = startOfDay(now).getTime() - (days - 1) * DAY;
@@ -56,7 +61,7 @@ export function antibioticGroups(entries: Entry[]): { group: string; count: numb
   const map = new Map<string, number>();
   for (const e of entries) {
     if (e.pillar !== 'PILAH' || !isAntibioticEntry(e)) continue;
-    const g = productById(e.productId)?.group ?? e.active;
+    const g = productById(e.productId)?.group ?? dictById(e.productId)?.group ?? e.active;
     map.set(g, (map.get(g) ?? 0) + 1);
   }
   return [...map.entries()].map(([group, count]) => ({ group, count })).sort((a, b) => b.count - a.count);

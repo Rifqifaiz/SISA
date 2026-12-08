@@ -6,6 +6,7 @@ import {
   FileText,
   Gift,
   ImageUp,
+  KeyRound,
   Layers,
   Lock,
   Package,
@@ -13,6 +14,7 @@ import {
   Recycle,
   RefreshCw,
   ScanBarcode,
+  Search,
   Sparkles,
   Trash2,
   TriangleAlert,
@@ -45,8 +47,12 @@ import {
   analyzePackagingPhoto,
   buildResultFromBarcodePayload,
   detectBarcodeFromCanvas,
+  getSavedVisionApiKey,
   packagingForSample,
   resolveProductFromFields,
+  searchIndonesianMedicines,
+  setSavedVisionApiKey,
+  type MedicineCandidate,
   type PackagingKind,
   type PackagingPrediction,
   type ScanResult,
@@ -76,6 +82,8 @@ interface Reading {
   confidence: Record<AiFieldKey, Confidence>;
   hints: Partial<Record<AiFieldKey, string>>;
   packaging: PackagingPrediction;
+  candidates?: MedicineCandidate[];
+  engineUsed?: 'vision-ai' | 'local-ocr' | 'barcode';
   ocrRawText?: string;
 }
 
@@ -141,6 +149,8 @@ function readingFromScanResult(res: ScanResult, source: Source): Reading {
     confidence: res.confidence,
     hints: res.hints,
     packaging: res.packaging,
+    candidates: res.candidates,
+    engineUsed: res.engineUsed,
     ocrRawText: res.ocrRawText,
   };
 }
@@ -195,6 +205,12 @@ export default function Pilah() {
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+
+  // AI Vision settings & quick medicine search
+  const [visionKey, setVisionKey] = useState(() => getSavedVisionApiKey());
+  const [visionSheet, setVisionSheet] = useState(false);
+  const [visionDraftKey, setVisionDraftKey] = useState(() => getSavedVisionApiKey());
+  const [quickQuery, setQuickQuery] = useState('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -352,6 +368,7 @@ export default function Pilah() {
       setReading(nextReading);
       setTouched({});
       setPackagingTouched(false);
+      setQuickQuery('');
       if (detectedQr) setQrCode(detectedQr);
       if (detectedQty) setQtyReceived(String(detectedQty));
       setPhase('form');
@@ -365,6 +382,7 @@ export default function Pilah() {
     setReading(r);
     setTouched({});
     setPackagingTouched(false);
+    setQuickQuery('');
     clearTemporaryPhoto();
     setScanStatus('AI membaca kemasan & memprediksi jenis wadah…');
     setPhase('reading');
@@ -561,6 +579,41 @@ export default function Pilah() {
     setPackagingTouched(true);
   };
 
+  const applyCandidate = (cand: MedicineCandidate) => {
+    if (!reading) return;
+    const nextName = cand.tradeName || cand.product.name;
+    setReading({
+      ...reading,
+      product: cand.product,
+      values: {
+        ...reading.values,
+        name: nextName,
+        active: cand.product.active,
+        strength: cand.product.strength || reading.values.strength,
+        form: cand.product.form || reading.values.form,
+      },
+    });
+    setTouched((t) => ({ ...t, name: true, active: true, strength: true, form: true }));
+    setQuickQuery('');
+    showToast(`Dipilih: ${nextName}`);
+  };
+
+  const quickResults = useMemo(() => searchIndonesianMedicines(quickQuery, 6), [quickQuery]);
+
+  const openVisionSettings = () => {
+    setVisionDraftKey(visionKey);
+    setVisionSheet(true);
+  };
+
+  const saveVisionSettings = (nextKey: string) => {
+    const cleaned = nextKey.trim();
+    setSavedVisionApiKey(cleaned);
+    setVisionKey(cleaned);
+    setVisionDraftKey(cleaned);
+    setVisionSheet(false);
+    showToast(cleaned ? 'AI Vision Multimodal diaktifkan' : 'Kembali ke OCR Lokal Multi-Arah');
+  };
+
   // Klasifikasi deterministik dari tabel ATC (bukan AI), responsif terhadap koreksi zat aktif/nama dagang.
   const matched = useMemo(
     () =>
@@ -647,13 +700,90 @@ export default function Pilah() {
 
   const header = <AppHeader title="Catat Obat Sisa" chip={<PillarChip pillar="PILAH" />} onBack={back} />;
   const stepper = <Stepper steps={STEPS} current={PHASE_STEP[phase]} />;
+  const visionOverlay = visionSheet ? (
+    <Sheet title="Mesin AI Pembaca Kemasan" onClose={() => setVisionSheet(false)}>
+      <div className="-mt-1 space-y-3 text-small">
+        <div className="rounded-input bg-surface p-3 text-ink-2">
+          <p className="font-semibold text-deep">1. OCR Multi-Orientasi + Kamus 220+ Obat (Bawaan)</p>
+          <p className="mt-0.5">
+            Berjalan langsung di perangkat tanpa kunci API. Membaca foto tegak/miring/terbalik serta tulisan putih di atas blok
+            warna merek obat Indonesia.
+          </p>
+        </div>
+        <div className="rounded-input border border-mid/30 bg-tint p-3 text-ink-2">
+          <p className="font-semibold text-deep">2. AI Vision Multimodal — Gemini 2.5 Flash (Opsional)</p>
+          <p className="mt-0.5">
+            Sangat disarankan untuk foto asli blister kusut, foil mengilap, botol melengkung, atau logo merek bergaya dekoratif.
+            Kunci API hanya disimpan di peramban perangkat ini (<span className="font-mono">localStorage</span>) dan foto tetap
+            langsung dihapus setelah dibaca.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="gemini-key" className="mb-1 block text-label text-ink-2">
+            Google Gemini API Key (AIza…)
+          </label>
+          <input
+            id="gemini-key"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Tempel kunci API Google AI Studio (AIzaSy…)"
+            value={visionDraftKey}
+            onChange={(e) => setVisionDraftKey(e.target.value)}
+            className="input font-mono text-[13px]"
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-2 pt-1">
+          <Button
+            block
+            variant="gradient"
+            icon={<Sparkles size={17} />}
+            disabled={!visionDraftKey.trim()}
+            onClick={() => saveVisionSettings(visionDraftKey)}
+          >
+            Simpan & Aktifkan AI Vision
+          </Button>
+          {visionKey && (
+            <Button
+              block
+              variant="secondary"
+              size="sm"
+              onClick={() => saveVisionSettings('')}
+            >
+              Hapus Kunci (Gunakan OCR Lokal)
+            </Button>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  ) : null;
 
   // ——— 1. Kamera & Unggah Foto Nyata ———
   if (phase === 'camera') {
     return (
-      <Screen header={header}>
+      <Screen header={header} overlay={visionOverlay}>
         {stepper}
         <div className="px-5 pb-6 pt-4">
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-input border border-line bg-card px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles size={15} className="shrink-0 text-mid" />
+              <span className="truncate text-[12px] font-medium text-ink">
+                {visionKey ? 'AI Vision Multimodal + 220+ Obat' : 'OCR Multi-Arah · 220+ Obat Indonesia'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={openVisionSettings}
+              className={cx(
+                'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition',
+                visionKey ? 'bg-tint text-mid' : 'border border-mid/35 bg-surface text-deep active:bg-tint',
+              )}
+            >
+              <KeyRound size={12} />
+              {visionKey ? 'AI Vision Aktif' : 'Mode AI Vision'}
+            </button>
+          </div>
+
           <Viewfinder
             scanning={Boolean(cameraMode)}
             caption={
@@ -696,7 +826,9 @@ export default function Pilah() {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
                 <Camera size={42} className="text-white/45" strokeWidth={1.5} />
                 <p className="text-[12px] text-white/75">
-                  Deteksi otomatis jenis kemasan (blister, dus, botol, tube, sachet) & pembacaan teks OCR
+                  {visionKey
+                    ? 'AI Vision Multimodal siap mengenali merek, zat aktif, dosis & jenis kemasan dari foto asli'
+                    : 'Deteksi otomatis kemasan (blister, dus, botol, tube, sachet) & OCR multi-arah 220+ obat Indonesia'}
                 </p>
               </div>
             )}
@@ -859,6 +991,7 @@ export default function Pilah() {
     return (
       <Screen
         header={header}
+        overlay={visionOverlay}
         footer={
           <Button block icon={<CheckCircle2 size={18} />} onClick={() => setPhase('questions')}>
             Saya sudah memeriksa
@@ -875,12 +1008,31 @@ export default function Pilah() {
               <p className="text-h2 text-deep">Hasil bacaan & prediksi</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-medium text-mid">{SOURCE_LABEL[reading.source]}</span>
+                {reading.engineUsed === 'vision-ai' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-deep px-2 py-0.5 text-[11px] font-medium text-white">
+                    <Sparkles size={10} /> AI Vision
+                  </span>
+                )}
+                {reading.engineUsed === 'local-ocr' && (
+                  <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                    OCR Multi-Arah
+                  </span>
+                )}
                 {reading.source !== 'barcode' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-tint px-2 py-0.5 text-[11px] font-medium text-ink-2">
                     <Trash2 size={11} /> Foto sudah dihapus
                   </span>
                 )}
               </div>
+              {reading.engineUsed === 'local-ocr' && !visionKey && (
+                <button
+                  type="button"
+                  onClick={openVisionSettings}
+                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-mid underline decoration-mid/40 underline-offset-2"
+                >
+                  <KeyRound size={11} /> Foto blister/logo sulit? Aktifkan AI Vision
+                </button>
+              )}
             </div>
           </div>
 
@@ -965,6 +1117,89 @@ export default function Pilah() {
               <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-label text-mid">Semua siap</span>
             )}
           </div>
+
+          {/* Kandidat terdeteksi & pencarian cepat 220+ obat Indonesia */}
+          <section className="card space-y-3 p-3.5">
+            {reading.candidates && reading.candidates.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-label text-ink-2">Kandidat obat terdeteksi (ketuk untuk isi otomatis)</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {reading.candidates.map((cand) => {
+                    const activeChoice =
+                      reading.values.name.trim().toLowerCase() === (cand.tradeName || cand.product.name).trim().toLowerCase();
+                    return (
+                      <button
+                        key={`${cand.product.id}-${cand.tradeName}`}
+                        type="button"
+                        onClick={() => applyCandidate(cand)}
+                        className={cx(
+                          'rounded-btn border px-2.5 py-1.5 text-left transition',
+                          activeChoice
+                            ? 'border-mid bg-tint text-deep'
+                            : 'border-line bg-surface text-ink active:bg-tint',
+                        )}
+                      >
+                        <span className="block text-[12px] font-semibold leading-tight">{cand.tradeName}</span>
+                        <span className="block text-[10px] text-ink-2">
+                          {cand.product.active} · {cand.product.strength}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="quick-med-search" className="mb-1 block text-label text-ink-2">
+                Cari cepat dari 220+ obat & merek Indonesia
+              </label>
+              <div className="relative">
+                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-2" />
+                <input
+                  id="quick-med-search"
+                  type="text"
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder="Ketik merek/generik (mis. Promag, Panadol, Amoxsan, OBH…)"
+                  className="input h-10 pl-9 pr-8 text-[13px]"
+                />
+                {quickQuery && (
+                  <button
+                    type="button"
+                    aria-label="Bersihkan pencarian"
+                    onClick={() => setQuickQuery('')}
+                    className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-ink-2 active:bg-tint"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+              {quickResults.length > 0 && (
+                <div className="mt-2 divide-y divide-line overflow-hidden rounded-input border border-line bg-surface">
+                  {quickResults.map((cand) => (
+                    <button
+                      key={`q-${cand.product.id}-${cand.tradeName}`}
+                      type="button"
+                      onClick={() => applyCandidate(cand)}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-small transition active:bg-tint"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-deep">
+                          {cand.tradeName}{' '}
+                          <span className="font-normal text-ink-2">({cand.product.strength})</span>
+                        </span>
+                        <span className="block truncate text-[11px] text-ink-2">{cand.reason}</span>
+                      </span>
+                      <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 font-mono text-[10px] font-semibold text-mid">
+                        {cand.product.atc}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
 
           <div className="card space-y-4 p-4">
             {FIELD_ORDER.map((k) => (
