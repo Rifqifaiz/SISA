@@ -108,4 +108,148 @@
   .leaflet-control-attribution {
     font-size: 9px;
   }
+
+  /* ——— Animasi Pembuka Interaktif SISA (compositor-only + physics spring) ——— */
+  @keyframes sisa-logo-spring {
+    0% {
+      transform: translateY(18px) scale(0.72) rotate(-6deg);
+    }
+    100% {
+      transform: translateY(0) scale(1) rotate(0deg);
+    }
+  }
+
+  @keyframes sisa-fade-only {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes sisa-rise-in {
+    0% {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes sisa-letter-pop {
+    0% {
+      opacity: 0;
+      transform: translateY(14px) scale(0.86);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes sisa-orbit-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes sisa-orbit-reverse {
+    from {
+      transform: rotate(360deg);
+    }
+    to {
+      transform: rotate(0deg);
+    }
+  }
+
+  @keyframes sisa-ripple {
+    0% {
+      opacity: 0.55;
+      transform: scale(0.82);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.65);
+    }
+  }
+
+  @keyframes sisa-float-slow {
+    0%,
+    100% {
+      transform: translateY(0px);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes sisa-btn-sheen {
+    0% {
+      transform: translateX(-140%) skewX(-20deg);
+    }
+    100% {
+      transform: translateX(260%) skewX(-20deg);
+    }
+  }
+
+  .sisa-logo-enter {
+    --sisa-spring: linear(
+      0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077,
+      1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%,
+      1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%,
+      0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1
+    );
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .sisa-logo-enter {
+      animation:
+        sisa-logo-spring 760ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+        sisa-fade-only 320ms ease-out both;
+      animation-timing-function: var(--sisa-spring), ease-out;
+    }
+
+    .sisa-logo-float {
+      animation: sisa-float-slow 4.2s ease-in-out 820ms infinite;
+    }
+
+    .sisa-logo-boop {
+      animation: sisa-logo-spring 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      animation-timing-function: var(--sisa-spring);
+    }
+
+    .sisa-letter {
+      animation: sisa-letter-pop 460ms ease-out both;
+    }
+
+    .sisa-rise {
+      animation: sisa-rise-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .sisa-orbit-cw {
+      animation: sisa-orbit-spin 28s linear infinite;
+    }
+
+    .sisa-orbit-ccw {
+      animation: sisa-orbit-reverse 38s linear infinite;
+    }
+
+    .sisa-orbit-paused {
+      animation-play-state: paused;
+    }
+
+    .sisa-ripple {
+      animation: sisa-ripple 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .sisa-sheen {
+      animation: sisa-btn-sheen 2.6s ease-in-out 1.4s infinite;
+    }
+  }
 }

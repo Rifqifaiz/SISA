@@ -54,12 +54,13 @@ export default function RolePicker() {
         <p className="mt-1 text-body text-ink-2">Pilih peran untuk mencoba prototipe.</p>
 
         <div className="mt-4 space-y-3">
-          {ROLES.map(({ title, desc, to, Icon }) => (
+          {ROLES.map(({ title, desc, to, Icon }, idx) => (
             <button
               key={title}
               type="button"
               onClick={() => nav(to)}
-              className="card flex w-full items-center gap-4 p-4 text-left transition duration-200 active:shadow-lift"
+              style={{ animationDelay: `${60 + idx * 70}ms` }}
+              className="card sisa-rise flex w-full items-center gap-4 p-4 text-left transition duration-200 active:scale-[0.99] active:shadow-lift"
             >
               <span className="grid h-14 w-14 shrink-0 place-items-center rounded-card bg-tint-2 text-mid">
                 <Icon size={26} strokeWidth={2} />
