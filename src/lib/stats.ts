@@ -148,21 +148,21 @@ const csvCell = (v: unknown) => {
 export function toCsv(entries: Entry[]): string {
   const header = [
     'id', 'pilar', 'tanggal', 'wilayah', 'kecamatan', 'apotek', 'zat_aktif', 'atc', 'risiko',
-    'jumlah_diterima_atau_diserahkan', 'sisa', 'alasan', 'kedaluwarsa', 'jalur', 'berat_kg', 'kode_qr',
+    'jenis_kemasan', 'jumlah_diterima_atau_diserahkan', 'sisa', 'alasan', 'kedaluwarsa', 'jalur', 'berat_kg', 'kode_qr',
   ];
   const rows = entries.map((e) => {
     if (e.pillar === 'PILAH') {
       return [e.id, e.pillar, e.date, e.region, e.kecamatan, e.pharmacyName, e.active, e.atc, e.risk,
-        e.qtyReceived ?? '', e.qtyLeft, e.reason, e.expired ? 'sudah' : 'belum',
+        e.packagingType ?? '', e.qtyReceived ?? '', e.qtyLeft, e.reason, e.expired ? 'sudah' : 'belum',
         e.container === 'B3_KHUSUS' ? 'B3 risiko tinggi' : 'B3 umum', round2(e.primaryKg + e.secondaryKg), e.qrCode ?? ''];
     }
     if (e.pillar === 'CEGAH') {
       const prod = productById(e.productId);
       return [e.id, e.pillar, e.date, e.region, e.kecamatan, e.pharmacyName, prod?.active ?? '', prod?.atc ?? '', '',
-        e.qtyGiven, '', '', '', '', '', e.code];
+        '', e.qtyGiven, '', '', '', '', '', e.code];
     }
     return [e.id, e.pillar, e.date, e.region, e.kecamatan, e.pharmacyName, 'Blister kosong', '', '',
-      e.sheets ?? '', '', '', '', 'OLAH', e.weightKg, ''];
+      'Blister Kosong', e.sheets ?? '', '', '', '', 'OLAH', e.weightKg, ''];
   });
   return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
 }

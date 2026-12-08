@@ -1,6 +1,7 @@
+import { useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { FileText, Lock, Package, Recycle, TriangleAlert } from 'lucide-react';
+import { ExternalLink, FileText, Lock, Package, Printer, Recycle, TriangleAlert } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { RiskBadge } from '../../components/RiskBadge';
@@ -10,7 +11,8 @@ import { productById } from '../../data/products';
 import { CONTAINERS, RULES_NOTE, classifyAtc } from '../../data/rules';
 import { fmtDateLong, fmtKg, fmtTime } from '../../lib/format';
 import { isAntibioticEntry } from '../../lib/stats';
-import { wargaUrl } from '../../lib/qr';
+import { wargaPath, wargaUrl } from '../../lib/qr';
+import { printCegahReceipt } from '../../lib/printReport';
 import { useSisa } from '../../store/SisaContext';
 
 function Rows({ rows }: { rows: [string, string][] }) {
@@ -30,6 +32,7 @@ export default function EntryDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const { entries } = useSisa();
+  const qrBoxRef = useRef<HTMLDivElement | null>(null);
   const e = entries.find((x) => x.id === id);
   const header = <AppHeader title="Detail entri" back="/apoteker/riwayat" />;
 
@@ -114,10 +117,13 @@ export default function EntryDetail() {
         {e.pillar === 'CEGAH' && (() => {
           const p = productById(e.productId);
           const needed = e.freq * e.days;
+          const url = wargaUrl(e);
           return (
             <>
               <section className="card flex flex-col items-center p-5">
-                <QRCodeSVG value={wargaUrl(e)} size={168} fgColor="#0B2B3C" bgColor="#FFFFFF" level="M" />
+                <div ref={qrBoxRef} className="rounded-input border border-line p-2.5">
+                  <QRCodeSVG value={url} size={168} fgColor="#0B2B3C" bgColor="#FFFFFF" level="M" />
+                </div>
                 <p className="mt-3 font-mono text-[20px] font-bold tracking-[2px] text-deep">{e.code}</p>
               </section>
               <Rows
@@ -130,6 +136,28 @@ export default function EntryDetail() {
                   ['Konseling', '3/3 poin'],
                 ]}
               />
+              {p && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    block
+                    icon={<Printer size={16} />}
+                    onClick={() => printCegahReceipt(e, p, qrBoxRef.current?.innerHTML ?? '', url)}
+                  >
+                    Cetak ulang QR
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    block
+                    icon={<ExternalLink size={16} />}
+                    onClick={() => nav(wargaPath(e))}
+                  >
+                    Halaman warga
+                  </Button>
+                </div>
+              )}
               {e.qtyGiven !== needed && (
                 <div className="flex gap-2 rounded-input bg-warn-bg p-3 text-small text-ink">
                   <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />
