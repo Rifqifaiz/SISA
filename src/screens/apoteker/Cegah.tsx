@@ -6,6 +6,7 @@ import { AppHeader, PillarChip, Screen } from '../../components/Screen';
 import { Stepper } from '../../components/Stepper';
 import { Button } from '../../components/Button';
 import { NumberField } from '../../components/NumberField';
+import { PackIllustration } from '../../components/PackIllustration';
 import { RiskBadge } from '../../components/RiskBadge';
 import { PRODUCTS_ANTIBIOTIC_FIRST, productById, type Product } from '../../data/products';
 import { classifyAtc } from '../../data/rules';
@@ -30,10 +31,11 @@ function ProductItem({ p, onPick, selected }: { p: Product; onPick: () => void; 
       type="button"
       onClick={onPick}
       className={cx(
-        'flex w-full items-center gap-3 px-4 py-3 text-left transition duration-200 active:bg-tint',
+        'flex w-full items-center gap-3 px-4 py-2.5 text-left transition duration-200 active:bg-tint',
         selected && 'bg-tint',
       )}
     >
+      <PackIllustration product={p} className="h-11 w-12 shrink-0 border border-line" />
       <span className="min-w-0 flex-1">
         <span className="block text-body font-medium text-ink">{p.name}</span>
         <span className="block truncate text-small text-ink-2">

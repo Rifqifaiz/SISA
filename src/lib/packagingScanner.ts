@@ -1,6 +1,7 @@
 import jsQR from 'jsqr';
 import type { Confidence } from '../components/ConfidenceField';
 import { INDONESIAN_MEDICINES, type MedicineDictEntry } from '../data/indonesianMedicines';
+import { REAL_MEDICINE_IMAGES, type RealMedicineImageEntry } from '../data/medicineImages';
 import { PRODUCTS, productById, type AiFieldKey, type Product, type SamplePhoto } from '../data/products';
 
 const VISION_KEY_STORAGE = 'sisa-gemini-vision-key';
@@ -1180,6 +1181,117 @@ function prepareOcrVariantCanvas(
   return out;
 }
 
+function countBitsHex64(hex: string): number {
+  let ones = 0;
+  for (let i = 0; i < hex.length; i++) {
+    let n = parseInt(hex[i], 16) || 0;
+    while (n) {
+      ones += n & 1;
+      n >>= 1;
+    }
+  }
+  return ones;
+}
+
+function hammingHex64(a: string, b: string): number {
+  if (a.length !== 16 || b.length !== 16) return 64;
+  let dist = 0;
+  for (let i = 0; i < 16; i++) {
+    let x = (parseInt(a[i], 16) || 0) ^ (parseInt(b[i], 16) || 0);
+    while (x) {
+      dist += x & 1;
+      x >>= 1;
+    }
+  }
+  return dist;
+}
+
+function computeCanvasDHash(
+  source: HTMLCanvasElement,
+  cropMarginRatio = 0,
+): { dhash: string; rgb: [number, number, number] } {
+  const c = document.createElement('canvas');
+  c.width = 9;
+  c.height = 8;
+  const ctx = c.getContext('2d');
+  if (!ctx) return { dhash: '0000000000000000', rgb: [128, 128, 128] };
+  const mx = Math.round(source.width * cropMarginRatio);
+  const my = Math.round(source.height * cropMarginRatio);
+  const sw = Math.max(1, source.width - mx * 2);
+  const sh = Math.max(1, source.height - my * 2);
+  ctx.drawImage(source, mx, my, sw, sh, 0, 0, 9, 8);
+  const data = ctx.getImageData(0, 0, 9, 8).data;
+
+  let bits = '';
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  let count = 0;
+
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const i1 = (y * 9 + x) * 4;
+      const i2 = (y * 9 + x + 1) * 4;
+      const l1 = 0.299 * data[i1] + 0.587 * data[i1 + 1] + 0.114 * data[i1 + 2];
+      const l2 = 0.299 * data[i2] + 0.587 * data[i2 + 1] + 0.114 * data[i2 + 2];
+      bits += l1 > l2 ? '1' : '0';
+      rSum += data[i1];
+      gSum += data[i1 + 1];
+      bSum += data[i1 + 2];
+      count++;
+    }
+  }
+
+  let hex = '';
+  for (let i = 0; i < 64; i += 4) {
+    hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+  }
+  return {
+    dhash: hex,
+    rgb: [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)],
+  };
+}
+
+/**
+ * Mencocokkan sidik visual foto terhadap 87 foto referensi kemasan obat asli pasaran Indonesia
+ * menggunakan 64-bit perceptual difference hash (dHash) + kemiripan warna kemasan.
+ */
+function matchRealPackagingVisual(
+  rawColorCanvas: HTMLCanvasElement,
+): { imgEntry: RealMedicineImageEntry; dictEntry: MedicineDictEntry; distance: number } | null {
+  const fullSig = computeCanvasDHash(rawColorCanvas, 0);
+  const cropSig = computeCanvasDHash(rawColorCanvas, 0.1);
+
+  let best: { imgEntry: RealMedicineImageEntry; distance: number; colorDiff: number } | null = null;
+
+  for (const ref of REAL_MEDICINE_IMAGES) {
+    const entropyBits = countBitsHex64(ref.dhash);
+    // Abaikan referensi berlatar putih polos yang kurang memiliki struktur tepi unik
+    if (entropyBits < 12 || entropyBits > 52) continue;
+
+    const dFull = hammingHex64(fullSig.dhash, ref.dhash);
+    const dCrop = hammingHex64(cropSig.dhash, ref.dhash);
+    const dist = Math.min(dFull, dCrop);
+    const activeRgb = dFull <= dCrop ? fullSig.rgb : cropSig.rgb;
+    const cDiff = Math.hypot(
+      activeRgb[0] - ref.rgb[0],
+      activeRgb[1] - ref.rgb[1],
+      activeRgb[2] - ref.rgb[2],
+    );
+
+    if (dist <= 11 && cDiff < 70) {
+      if (!best || dist < best.distance || (dist === best.distance && cDiff < best.colorDiff)) {
+        best = { imgEntry: ref, distance: dist, colorDiff: cDiff };
+      }
+    }
+  }
+
+  if (!best) return null;
+  const dictEntry = INDONESIAN_MEDICINES.find((m) => m.id === best.imgEntry.dictId);
+  if (!dictEntry) return null;
+  return { imgEntry: best.imgEntry, dictEntry, distance: best.distance };
+}
+
 function loadImageElement(blobOrUrl: Blob | string): Promise<{ img: HTMLImageElement; revoke?: () => void }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1334,22 +1446,53 @@ export async function analyzePackagingPhoto(
   onProgress?.('Mencocokkan merek/zat aktif & memprediksi jenis kemasan…');
 
   const ranked = rankMedicinesInText(combinedSearchText);
+  const visualRef = matchRealPackagingVisual(rawColorCanvas);
+  if (visualRef) {
+    const visualScore = visualRef.distance <= 6 ? 0.93 : 0.82;
+    const existingIdx = ranked.findIndex((r) => r.entry.id === visualRef.dictEntry.id);
+    if (existingIdx >= 0) {
+      if (visualScore > ranked[existingIdx].score) {
+        ranked[existingIdx] = {
+          entry: visualRef.dictEntry,
+          score: visualScore,
+          matchedAlias: visualRef.imgEntry.keywords[0] || ranked[existingIdx].matchedAlias,
+          exact: visualRef.distance <= 6 || ranked[existingIdx].exact,
+        };
+      }
+    } else {
+      ranked.push({
+        entry: visualRef.dictEntry,
+        score: visualScore,
+        matchedAlias: visualRef.imgEntry.keywords[0] || visualRef.imgEntry.slug,
+        exact: visualRef.distance <= 6,
+      });
+    }
+    ranked.sort((a, b) => b.score - a.score);
+  }
+
   const topHit = ranked[0] ?? null;
   const detectedStrength = extractStrength(ocrText);
   const detectedForm = extractForm(ocrText);
   const detectedExpiry = extractExpiry(ocrText);
   const detectedBatch = extractBatch(ocrText);
   const packaging = predictPackaging(visuals, ocrText, detectedForm ?? '');
+  if (/\bisi\s*:\s*\d+\s*(tablet|kaplet|kapsul)\b/i.test(ocrText)) {
+    packaging.cues = [
+      'Kemasan strip ritel Indonesia (tertera jumlah isi tablet/kaplet)',
+      ...packaging.cues.slice(0, 2),
+    ];
+  }
 
   const inferredForm =
     detectedForm ??
+    topHit?.entry.defaultForm ??
     (packaging.kind === 'Botol Sirup / Cairan'
       ? 'Sirup'
       : packaging.kind === 'Tube Krim / Salep'
         ? 'Krim'
         : packaging.kind === 'Sachet / Strip Foil'
           ? 'Serbuk'
-          : topHit?.entry.defaultForm ?? 'Tablet');
+          : 'Tablet');
 
   const tradeName = formatTradeNameFromMatch(topHit, ocrText, detectedStrength);
   const product = topHit

@@ -1,24 +1,87 @@
+import { useEffect, useState } from 'react';
+import { resolveBundledMedicineImage } from '../data/medicineImages';
 import { PRODUCTS, type Product } from '../data/products';
+import { cx } from '../lib/format';
+import { fetchInternetMedicineImage } from '../lib/internetMedicineImage';
 
 const BANDS = ['#16697A', '#2E8F95', '#0B2B3C', '#5FD3BC', '#A8E8DB'];
 
-/** Ilustrasi kotak obat SVG berisi nama produk fiktif (pengganti foto contoh). */
+/**
+ * Menampilkan foto kemasan obat asli yang beredar di pasaran Indonesia:
+ * 1. Prioritas 1: Foto asli katalog pasar Indonesia (`public/medicines/*`, 87 obat termasuk Sanmol).
+ * 2. Prioritas 2: Pencarian foto obat nyata otomatis dari internet (Wikimedia Commons / Wikipedia ID).
+ * 3. Prioritas 3 (Fallback): Ilustrasi vektor SVG bila foto asli tidak tersedia di pasar/internet atau luring.
+ */
 export function PackIllustration({
   product,
+  customTradeName,
+  imageOverride,
   glossy = false,
   className = '',
   title,
+  forceIllustration = false,
 }: {
   product: Product;
+  customTradeName?: string;
+  imageOverride?: string | null;
   glossy?: boolean;
   className?: string;
   title?: string;
+  forceIllustration?: boolean;
 }) {
+  const bundledUrl = forceIllustration
+    ? null
+    : imageOverride || resolveBundledMedicineImage(product, customTradeName);
+
+  const [internetUrl, setInternetUrl] = useState<string | null>(null);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setInternetUrl(null);
+    if (forceIllustration || bundledUrl) return;
+    let cancelled = false;
+    void fetchInternetMedicineImage(customTradeName || product.name, product.active).then((found) => {
+      if (!cancelled && found) setInternetUrl(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bundledUrl, customTradeName, forceIllustration, product.active, product.name]);
+
+  const candidateUrl =
+    bundledUrl && !failedUrls[bundledUrl]
+      ? bundledUrl
+      : internetUrl && !failedUrls[internetUrl]
+        ? internetUrl
+        : null;
+
+  const displayTitle = customTradeName?.trim() || product.name;
+  const label = title ?? `Kemasan ${displayTitle}`;
+
+  if (candidateUrl) {
+    return (
+      <div
+        className={cx(
+          'relative flex items-center justify-center overflow-hidden rounded-[8px] bg-white p-0.5',
+          className,
+        )}
+      >
+        <img
+          src={candidateUrl}
+          alt={label}
+          loading="lazy"
+          onError={() => setFailedUrls((prev) => ({ ...prev, [candidateUrl]: true }))}
+          className="h-full w-full object-contain"
+        />
+      </div>
+    );
+  }
+
+  // ——— Fallback: Ilustrasi SVG bila foto asli pasar Indonesia / internet tidak ditemukan ———
   const band = BANDS[Math.max(0, PRODUCTS.findIndex((p) => p.id === product.id)) % BANDS.length];
-  const label = title ?? `Kemasan ${product.name}`;
 
   if (product.form === 'Suspensi' || product.form === 'Sirup' || product.form === 'Tetes') {
-    const shortTitle = product.name.split(' ')[0].slice(0, 11) || 'Sirup';
+    const shortTitle = displayTitle.split(' ')[0].slice(0, 11) || 'Sirup';
     return (
       <svg viewBox="0 0 120 96" className={className} role="img" aria-label={label}>
         <rect x="46" y="6" width="28" height="13" rx="3" fill={band} />
@@ -37,7 +100,7 @@ export function PackIllustration({
   }
 
   if (product.form === 'Krim' || product.form === 'Salep' || product.form === 'Gel') {
-    const shortTitle = product.name.split(' ')[0].slice(0, 12) || product.form;
+    const shortTitle = displayTitle.split(' ')[0].slice(0, 12) || product.form;
     return (
       <svg viewBox="0 0 120 96" className={className} role="img" aria-label={label}>
         <rect x="12" y="39" width="12" height="18" rx="2" fill={band} />
@@ -62,7 +125,7 @@ export function PackIllustration({
       <rect x="16" y="28" width="76" height="56" fill="#FFFFFF" stroke="#CFE3E6" strokeWidth="1" />
       <rect x="16" y="28" width="76" height="11" fill={band} />
       <text x="21" y="54" fontSize="10.5" fontWeight="700" fill="#0B2B3C" fontFamily="Poppins, sans-serif">
-        {product.name}
+        {displayTitle.slice(0, 14)}
       </text>
       <text x="21" y="64" fontSize="7" fill="#5B6B6E" fontFamily="Poppins, sans-serif">
         {product.active}

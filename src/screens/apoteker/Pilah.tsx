@@ -18,6 +18,7 @@ import {
   Sparkles,
   Trash2,
   TriangleAlert,
+  Wifi,
   X,
 } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
@@ -28,6 +29,7 @@ import { RiskBadge } from '../../components/RiskBadge';
 import { Sheet } from '../../components/Sheet';
 import { ConfidenceField, ConfidenceTag, type Confidence } from '../../components/ConfidenceField';
 import { PackIllustration } from '../../components/PackIllustration';
+import { REAL_MEDICINE_IMAGES, type RealMedicineImageEntry } from '../../data/medicineImages';
 import {
   AI_FIELD_LABELS,
   PRODUCTS,
@@ -61,17 +63,18 @@ import { useSisa } from '../../store/SisaContext';
 import { REASONS, type CegahEntry, type PilahEntry, type Reason } from '../../types';
 
 type Phase = 'camera' | 'reading' | 'form' | 'questions' | 'result';
-type Source = 'contoh' | 'barcode' | 'kamera' | 'galeri';
+type Source = 'contoh' | 'barcode' | 'kamera' | 'galeri' | 'iot';
 type LiveCameraMode = 'photo' | 'barcode' | null;
 
 const STEPS = ['Foto kemasan', 'Periksa hasil AI', 'Tanya warga', 'Klasifikasi'];
 const PHASE_STEP: Record<Phase, number> = { camera: 0, reading: 0, form: 1, questions: 2, result: 3 };
 const FIELD_ORDER: AiFieldKey[] = ['name', 'active', 'strength', 'form', 'batch', 'expiry'];
 const SOURCE_LABEL: Record<Source, string> = {
-  contoh: 'Dari foto contoh',
+  contoh: 'Foto asli pasaran',
   barcode: 'Dari barcode / QR 2D',
   kamera: 'Dari kamera langsung',
   galeri: 'Dari foto unggahan',
+  iot: 'Sensor IoT / Foto Pasaran',
 };
 
 interface Reading {
@@ -88,7 +91,12 @@ interface Reading {
 }
 
 function readingFromSample(s: SamplePhoto, source: Source): Reading {
-  const product = productById(s.productId)!;
+  const baseProduct = productById(s.productId)!;
+  const displayName = s.displayName || baseProduct.name;
+  const isPromag = s.id === 's-promag';
+  const product: Product = isPromag
+    ? { ...baseProduct, name: 'Promag Tablet', strength: '1 strip', form: 'Tablet', unit: 'tablet' }
+    : { ...baseProduct, name: displayName };
   const values: Record<AiFieldKey, string> = {
     name: product.name,
     active: product.active,
@@ -211,6 +219,19 @@ export default function Pilah() {
   const [visionSheet, setVisionSheet] = useState(false);
   const [visionDraftKey, setVisionDraftKey] = useState(() => getSavedVisionApiKey());
   const [quickQuery, setQuickQuery] = useState('');
+
+  // IoT Drop-Box Camera & 87 Real Indonesian Market Medicine Catalog
+  const [iotSheet, setIotSheet] = useState(false);
+  const [iotCamUrl, setIotCamUrl] = useState(() => {
+    try {
+      return localStorage.getItem('sisa-iot-cam-url') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [iotBusy, setIotBusy] = useState(false);
+  const [iotError, setIotError] = useState<string | null>(null);
+  const [iotCatalogQuery, setIotCatalogQuery] = useState('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -376,7 +397,7 @@ export default function Pilah() {
     [clearTemporaryPhoto],
   );
 
-  const startSimulated = (r: Reading) => {
+  const startSimulated = (r: Reading, sampleImageUrl?: string) => {
     stopCamera();
     scanJobIdRef.current++;
     setReading(r);
@@ -384,10 +405,14 @@ export default function Pilah() {
     setPackagingTouched(false);
     setQuickQuery('');
     clearTemporaryPhoto();
-    setScanStatus('AI membaca kemasan & memprediksi jenis wadah…');
+    if (sampleImageUrl) {
+      setPhotoUrl(sampleImageUrl);
+    }
+    setScanStatus('AI membaca kemasan asli & memprediksi jenis wadah…');
     setPhase('reading');
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
+      setPhotoUrl(null);
       setPhase('form');
     }, 1300);
   };
@@ -614,6 +639,65 @@ export default function Pilah() {
     showToast(cleaned ? 'AI Vision Multimodal diaktifkan' : 'Kembali ke OCR Lokal Multi-Arah');
   };
 
+  const filteredMarketPhotos = useMemo(() => {
+    const q = iotCatalogQuery.trim().toLowerCase();
+    if (!q) return REAL_MEDICINE_IMAGES;
+    return REAL_MEDICINE_IMAGES.filter(
+      (item) =>
+        item.tradeName.toLowerCase().includes(q) ||
+        item.slug.toLowerCase().includes(q) ||
+        item.keywords.some((k) => k.toLowerCase().includes(q)),
+    );
+  }, [iotCatalogQuery]);
+
+  const captureFromIotEndpoint = async () => {
+    const target = iotCamUrl.trim();
+    if (!target) return;
+    setIotBusy(true);
+    setIotError(null);
+    try {
+      localStorage.setItem('sisa-iot-cam-url', target);
+    } catch {
+      /* ignore */
+    }
+    try {
+      const sep = target.includes('?') ? '&' : '?';
+      const resp = await fetch(`${target}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      if (!blob.type.startsWith('image/') && blob.size < 1000) {
+        throw new Error('Respons bukan berkas gambar');
+      }
+      const preview = URL.createObjectURL(blob);
+      setIotSheet(false);
+      void runRealPhotoAnalysis(blob, preview, 'iot', 'iot-dropbox.jpg');
+    } catch {
+      setIotError(
+        'Kamera IoT belum merespons atau diblokir CORS jaringan lokal. Pastikan ESP32-CAM / IP Webcam satu Wi-Fi dan mengizinkan header Access-Control-Allow-Origin: *, atau uji lewat 87 foto obat asli di bawah.',
+      );
+    } finally {
+      setIotBusy(false);
+    }
+  };
+
+  const scanBundledMarketPhoto = async (item: RealMedicineImageEntry) => {
+    setIotBusy(true);
+    setIotError(null);
+    try {
+      const resp = await fetch(item.url);
+      if (!resp.ok) throw new Error('Gagal memuat gambar');
+      const blob = await resp.blob();
+      const preview = URL.createObjectURL(blob);
+      setIotSheet(false);
+      // Jalankan mesin OCR + pencocokan visual nyata pada foto asli tanpa membocorkan slug lewat fileNameHint
+      void runRealPhotoAnalysis(blob, preview, 'iot', '');
+    } catch {
+      setIotError('Gagal memuat foto katalog obat.');
+    } finally {
+      setIotBusy(false);
+    }
+  };
+
   // Klasifikasi deterministik dari tabel ATC (bukan AI), responsif terhadap koreksi zat aktif/nama dagang.
   const matched = useMemo(
     () =>
@@ -758,10 +842,100 @@ export default function Pilah() {
     </Sheet>
   ) : null;
 
+  const iotOverlay = iotSheet ? (
+    <Sheet
+      title="Kamera IoT & 87 Foto Obat Pasaran"
+      onClose={() => {
+        setIotSheet(false);
+        setIotError(null);
+      }}
+    >
+      <div className="-mt-1 space-y-3.5 text-small">
+        <div className="space-y-2 rounded-input border border-line bg-surface p-3">
+          <div className="flex items-center gap-2">
+            <Wifi size={15} className="shrink-0 text-mid" />
+            <p className="font-semibold text-deep">Sensor Kamera Drop-Box IoT (ESP32-CAM / IP Cam)</p>
+          </div>
+          <p className="text-[12px] text-ink-2">
+            Hubungkan URL snapshot HTTP dari kamera kotak pintar PILAH (mis. <span className="font-mono">http://192.168.1.50/capture</span>{' '}
+            atau aplikasi IP Webcam <span className="font-mono">:8080/shot.jpg</span>).
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="url"
+              value={iotCamUrl}
+              onChange={(e) => setIotCamUrl(e.target.value)}
+              placeholder="http://192.168.1.50/capture"
+              className="input h-10 flex-1 font-mono text-[12px]"
+            />
+            <Button
+              size="sm"
+              disabled={!iotCamUrl.trim() || iotBusy}
+              onClick={() => void captureFromIotEndpoint()}
+            >
+              {iotBusy ? '…' : 'Ambil'}
+            </Button>
+          </div>
+          {iotError && (
+            <p className="flex items-start gap-1.5 rounded-input bg-warn-bg p-2 text-[11px] text-ink">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warn" />
+              <span>{iotError}</span>
+            </p>
+          )}
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="font-semibold text-deep">Katalog 87 Foto Asli Pasaran Indonesia</p>
+            <span className="rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-mid">
+              Ketuk → Scan AI Nyata
+            </span>
+          </div>
+          <div className="relative mb-2">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-2" />
+            <input
+              type="text"
+              value={iotCatalogQuery}
+              onChange={(e) => setIotCatalogQuery(e.target.value)}
+              placeholder="Cari foto asli (Sanmol, Promag, Bodrex, Panadol, Amoxsan…)"
+              className="input h-9 pl-8 pr-7 text-[12px]"
+            />
+            {iotCatalogQuery && (
+              <button
+                type="button"
+                aria-label="Hapus pencarian katalog"
+                onClick={() => setIotCatalogQuery('')}
+                className="absolute right-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full text-ink-2"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+          <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto pr-0.5">
+            {filteredMarketPhotos.map((item) => (
+              <button
+                key={item.slug}
+                type="button"
+                disabled={iotBusy}
+                onClick={() => void scanBundledMarketPhoto(item)}
+                className="flex flex-col items-center rounded-input border border-line bg-card p-1.5 text-center transition active:bg-tint"
+              >
+                <div className="flex h-14 w-full items-center justify-center overflow-hidden rounded bg-white p-0.5">
+                  <img src={item.url} alt={item.tradeName} loading="lazy" className="h-full w-full object-contain" />
+                </div>
+                <span className="mt-1 w-full truncate text-[11px] font-medium text-ink">{item.tradeName}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Sheet>
+  ) : null;
+
   // ——— 1. Kamera & Unggah Foto Nyata ———
   if (phase === 'camera') {
     return (
-      <Screen header={header} overlay={visionOverlay}>
+      <Screen header={header} overlay={visionOverlay || iotOverlay}>
         {stepper}
         <div className="px-5 pb-6 pt-4">
           <div className="mb-2.5 flex items-center justify-between gap-2 rounded-input border border-line bg-card px-3 py-2">
@@ -925,20 +1099,41 @@ export default function Pilah() {
             </button>
           </div>
 
-          <h2 className="mt-6 text-h2 text-deep">Foto contoh cepat</h2>
-          <p className="text-small text-ink-2">Atau ketuk contoh di bawah untuk demo cepat tanpa memotret.</p>
+          <button
+            type="button"
+            onClick={() => setIotSheet(true)}
+            className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-btn border border-mid/35 bg-tint px-3 text-[12px] font-semibold text-deep transition active:bg-tint-2"
+          >
+            <Wifi size={15} className="text-mid" />
+            Kamera IoT Drop-Box & Uji Scan 87 Foto Obat Asli Pasaran
+          </button>
+
+          <div className="mt-5 flex items-baseline justify-between gap-2">
+            <h2 className="text-h2 text-deep">Foto kemasan asli pasaran</h2>
+            <span className="text-[11px] font-medium text-mid">87 foto nyata + fallback ilustrasi</span>
+          </div>
+          <p className="text-small text-ink-2">
+            Ketuk kemasan asli di bawah untuk demo cepat, atau buka katalog 87 obat pasaran di atas untuk uji scan OCR nyata.
+          </p>
           <div className="mt-3 grid grid-cols-4 gap-2">
             {SAMPLE_PHOTOS.map((s) => {
               const p = productById(s.productId)!;
+              const label = s.displayName || p.name;
               return (
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => startSimulated(readingFromSample(s, 'contoh'))}
+                  onClick={() => startSimulated(readingFromSample(s, 'contoh'), s.imageUrl)}
                   className="card flex flex-col items-center px-1 pb-2 pt-1 transition duration-200 active:shadow-lift"
                 >
-                  <PackIllustration product={p} glossy={s.glossy} className="h-14 w-full" />
-                  <span className="mt-1 w-full truncate text-center text-[11px] font-medium leading-4 text-ink">{p.name}</span>
+                  <PackIllustration
+                    product={p}
+                    customTradeName={label}
+                    imageOverride={s.imageUrl}
+                    glossy={s.glossy}
+                    className="h-14 w-full"
+                  />
+                  <span className="mt-1 w-full truncate text-center text-[11px] font-medium leading-4 text-ink">{label}</span>
                 </button>
               );
             })}
@@ -956,10 +1151,19 @@ export default function Pilah() {
         <div className="px-5 pb-6 pt-4">
           <Viewfinder caption="Menganalisis kemasan…">
             {photoUrl ? (
-              <img src={photoUrl} alt="Foto kemasan yang sedang dipindai" className="absolute inset-0 h-full w-full object-cover" />
+              <img
+                src={photoUrl}
+                alt="Foto kemasan yang sedang dipindai"
+                className="absolute inset-0 h-full w-full bg-white object-contain p-2"
+              />
             ) : reading ? (
               <div className="absolute inset-0 grid place-items-center bg-tint">
-                <PackIllustration product={reading.product} glossy={reading.glossy} className="h-[78%] w-[78%]" />
+                <PackIllustration
+                  product={reading.product}
+                  customTradeName={reading.values.name}
+                  glossy={reading.glossy}
+                  className="h-[78%] w-[78%]"
+                />
               </div>
             ) : null}
           </Viewfinder>
@@ -1001,8 +1205,13 @@ export default function Pilah() {
         {stepper}
         <div className="space-y-4 px-5 pb-6 pt-4">
           <div className="card flex items-center gap-3 p-3">
-            <div className="grid h-16 w-20 shrink-0 place-items-center rounded-input bg-tint">
-              <PackIllustration product={matched} glossy={reading.glossy} className="h-14 w-[72px]" />
+            <div className="grid h-16 w-20 shrink-0 place-items-center rounded-input bg-tint p-0.5">
+              <PackIllustration
+                product={matched}
+                customTradeName={reading.values.name}
+                glossy={reading.glossy}
+                className="h-14 w-[72px]"
+              />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-h2 text-deep">Hasil bacaan & prediksi</p>
@@ -1327,7 +1536,12 @@ export default function Pilah() {
         {stepper}
         <div className="space-y-4 px-5 pb-6 pt-4">
           <div className="flex items-center gap-3">
-            <PackIllustration product={matched} glossy={reading.glossy} className="h-10 w-12 shrink-0" />
+            <PackIllustration
+              product={matched}
+              customTradeName={reading.values.name}
+              glossy={reading.glossy}
+              className="h-10 w-12 shrink-0 border border-line"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-small text-ink-2">
                 <b className="text-ink">{displayName}</b> · {displayActive} {reading.values.strength}

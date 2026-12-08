@@ -7,6 +7,7 @@ import { Button } from '../../components/Button';
 import { RiskBadge } from '../../components/RiskBadge';
 import { Sheet } from '../../components/Sheet';
 import { OlahFlow } from '../../components/OlahFlow';
+import { PackIllustration } from '../../components/PackIllustration';
 import { entryRisk, entryTitle } from '../../components/EntryRow';
 import { productById } from '../../data/products';
 import { CONTAINERS, RULES_NOTE, classifyAtc } from '../../data/rules';
@@ -96,11 +97,50 @@ export default function EntryDetail() {
             <PillarChip pillar={e.pillar} />
             {e.isUser && <span className="rounded-full bg-tint-2 px-2 py-0.5 text-label text-mid">Dicatat di demo</span>}
           </div>
-          <div className="mt-2 flex items-start justify-between gap-3">
-            <h2 className="text-h1 text-deep">{entryTitle(e)}</h2>
-            {risk && <RiskBadge risk={risk} size="md" />}
+          <div className="mt-2.5 flex items-center gap-3">
+            {e.pillar !== 'OLAH' && (
+              <PackIllustration
+                product={
+                  e.pillar === 'PILAH'
+                    ? productById(e.productId) ?? {
+                        id: e.productId,
+                        name: e.name,
+                        active: e.active,
+                        strength: e.strength,
+                        form: e.form,
+                        unit: 'tablet',
+                        atc: e.atc,
+                        antibiotic: e.atc.startsWith('J01'),
+                        group: '',
+                        defaultFreq: 3,
+                        defaultDays: 5,
+                      }
+                    : productById(e.productId) ?? {
+                        id: e.productId,
+                        name: entryTitle(e),
+                        active: '',
+                        strength: '',
+                        form: 'Kapsul',
+                        unit: 'kapsul',
+                        atc: 'J01',
+                        antibiotic: true,
+                        group: '',
+                        defaultFreq: 3,
+                        defaultDays: 5,
+                      }
+                }
+                customTradeName={e.pillar === 'PILAH' ? e.name : undefined}
+                className="h-14 w-16 shrink-0 border border-line"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="text-h1 text-deep">{entryTitle(e)}</h2>
+                {risk && <RiskBadge risk={risk} size="md" />}
+              </div>
+              <p className="mt-0.5 text-small text-ink-2">{when}</p>
+            </div>
           </div>
-          <p className="mt-1 text-small text-ink-2">{when}</p>
         </section>
 
         {e.pillar === 'PILAH' && (
