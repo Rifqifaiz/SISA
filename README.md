@@ -1,6 +1,6 @@
 # SISA · Prototipe Aplikasi HP
 
-Prototipe klik untuk gagasan **SISA (Sistem Inteligensi Sampah Obat)**: Cegah – Pilah – Olah.
+Prototipe klik untuk gagasan **SISA (Sistem Inteligensi Sampah Adaptif)**: Cegah – Pilah – Olah.
 Semua data adalah simulasi. Tanpa backend, tanpa login sungguhan.
 
 - Spesifikasi fitur dan aturan isi: `SISA_SPEC.md`

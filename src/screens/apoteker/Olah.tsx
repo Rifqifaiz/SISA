@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Recycle } from 'lucide-react';
+import { Droplets, Recycle } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { OlahFlow } from '../../components/OlahFlow';
@@ -22,6 +22,8 @@ export default function Olah() {
   const n = parseDecimal(value);
   const valid = Number.isFinite(n) && n > 0 && (unit === 'kg' ? n <= 100 : Number.isInteger(n) && n <= 5000);
   const weightKg = valid ? (unit === 'kg' ? n : Math.round(n * KG_PER_SHEET * 1000) / 1000) : 0;
+  const aluKg = Math.round(weightKg * 0.18 * 1000) / 1000;
+  const pvcKg = Math.max(0, Math.round((weightKg - aluKg) * 1000) / 1000);
 
   const save = () => {
     if (!valid) return;
@@ -119,6 +121,31 @@ export default function Olah() {
               ))}
             </div>
           </div>
+
+          {valid && (
+            <div className="space-y-2 rounded-input border border-line bg-surface p-3">
+              <p className="text-label text-ink-2">Perkiraan fraksi material dari {fmtKg(weightKg, 3)}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-input bg-card p-2.5">
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-ink-2">
+                    <Droplets size={13} className="text-mid" /> Foil aluminium (~18%)
+                  </p>
+                  <p className="mt-0.5 text-body font-bold text-deep">{fmtKg(aluKg, 3)}</p>
+                  <p className="text-[11px] text-ink-2">umpan sintesis tawas lab</p>
+                </div>
+                <div className="rounded-input bg-card p-2.5">
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-ink-2">
+                    <Recycle size={13} className="text-mid" /> Plastik PVC (~82%)
+                  </p>
+                  <p className="mt-0.5 text-body font-bold text-deep">{fmtKg(pvcKg, 3)}</p>
+                  <p className="text-[11px] text-ink-2">ke pendaur ulang polimer</p>
+                </div>
+              </div>
+              <p className="text-[11px] text-ink-2">
+                Rasio referensi kemasan blister standar; skala lab dan mutu tawas belum memenuhi seluruh SNI (masih dioptimasi).
+              </p>
+            </div>
+          )}
         </section>
 
         <OlahFlow />

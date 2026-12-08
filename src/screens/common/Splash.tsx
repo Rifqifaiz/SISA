@@ -22,7 +22,7 @@ export default function Splash() {
         <Logo size={104} variant="glass" />
       </span>
       <span className="mt-6 text-display tracking-[1px]">SISA</span>
-      <span className="mt-1 text-small text-white/80">Sistem Inteligensi Sampah Obat</span>
+      <span className="mt-1 text-small text-white/80">Sistem Inteligensi Sampah Adaptif</span>
       <span className="glass mt-6 rounded-full px-4 py-1.5 text-label">Cegah – Pilah – Olah</span>
       <span className="absolute bottom-10 rounded-full bg-deep/40 px-3 py-1 text-label text-white">
         Prototipe · Data simulasi

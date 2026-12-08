@@ -14,7 +14,7 @@ const LIMITS: [string, string][] = [
   ['Pembacaan foto & prediksi kemasan', 'OCR & analisis visual di browser (akurasi belum diuji)'],
   ['Penghitungan tablet otomatis dari foto', 'Pengembangan lanjutan'],
   ['Integrasi barcode 2D BPOM / basis data resmi', 'Usulan pengembangan'],
-  ['Laporan efek samping (farmakovigilans)', 'Usulan pengembangan'],
+  ['Laporan efek samping (farmakovigilans)', 'Prototipe draf MESO anonim (ditinjau apoteker)'],
 ];
 
 const TEAM: [string, string][] = [
@@ -110,7 +110,7 @@ export default function About() {
             <Logo size={44} variant="glass" />
             <div>
               <p className="text-h2 font-bold tracking-[1px]">SISA</p>
-              <p className="text-small text-white/80">Sistem Inteligensi Sampah Obat</p>
+              <p className="text-small text-white/80">Sistem Inteligensi Sampah Adaptif</p>
             </div>
           </div>
           <p className="mt-4 text-body">

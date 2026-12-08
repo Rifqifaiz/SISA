@@ -183,6 +183,11 @@ export default function Pilah() {
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [kecamatan, setKecamatan] = useState(OWN_PHARMACY.kecamatan);
   const [qrSheet, setQrSheet] = useState(false);
+  const [sheetScanning, setSheetScanning] = useState(false);
+  const [sheetScanError, setSheetScanError] = useState<string | null>(null);
+  const sheetVideoRef = useRef<HTMLVideoElement | null>(null);
+  const sheetStreamRef = useRef<MediaStream | null>(null);
+  const sheetTimerRef = useRef<number | undefined>(undefined);
 
   // Live camera state
   const [cameraMode, setCameraMode] = useState<LiveCameraMode>(null);
@@ -219,14 +224,125 @@ export default function Pilah() {
     setPhotoUrl(null);
   }, []);
 
+  const stopSheetScanner = useCallback(() => {
+    window.clearInterval(sheetTimerRef.current);
+    sheetTimerRef.current = undefined;
+    if (sheetStreamRef.current) {
+      sheetStreamRef.current.getTracks().forEach((t) => t.stop());
+      sheetStreamRef.current = null;
+    }
+    if (sheetVideoRef.current) {
+      sheetVideoRef.current.srcObject = null;
+    }
+    setSheetScanning(false);
+  }, []);
+
+  const applyScannedQrPayload = useCallback(
+    (payload: string): boolean => {
+      const m = payload.match(/(SISA-[A-Z0-9]{3,10})/i);
+      if (!m) return false;
+      const code = m[1].toUpperCase();
+      const fromStore = entries.find((x): x is CegahEntry => x.pillar === 'CEGAH' && x.code.toUpperCase() === code);
+      if (fromStore) {
+        setQtyReceived(String(fromStore.qtyGiven));
+        setQrCode(fromStore.code);
+      } else {
+        const parsed = buildResultFromBarcodePayload(payload);
+        if (parsed.detectedQtyGiven) setQtyReceived(String(parsed.detectedQtyGiven));
+        setQrCode(code);
+      }
+      stopSheetScanner();
+      setQrSheet(false);
+      showToast(`QR ${code} berhasil dipindai`);
+      return true;
+    },
+    [entries, showToast, stopSheetScanner],
+  );
+
+  const startSheetScanner = async () => {
+    stopSheetScanner();
+    setSheetScanError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setSheetScanError('Kamera tidak tersedia di browser ini. Unggah gambar QR atau pilih dari daftar di bawah.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 960 }, height: { ideal: 640 } },
+        audio: false,
+      });
+      sheetStreamRef.current = stream;
+      setSheetScanning(true);
+      window.setTimeout(() => {
+        if (sheetVideoRef.current) {
+          sheetVideoRef.current.srcObject = stream;
+          void sheetVideoRef.current.play().catch(() => {});
+        }
+      }, 40);
+
+      const scanCanvas = document.createElement('canvas');
+      let busy = false;
+      sheetTimerRef.current = window.setInterval(async () => {
+        if (busy) return;
+        const v = sheetVideoRef.current;
+        if (!v || v.readyState < 2 || v.videoWidth === 0) return;
+        busy = true;
+        try {
+          const scale = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+          scanCanvas.width = Math.round(v.videoWidth * scale);
+          scanCanvas.height = Math.round(v.videoHeight * scale);
+          scanCanvas.getContext('2d')?.drawImage(v, 0, 0, scanCanvas.width, scanCanvas.height);
+          const raw = await detectBarcodeFromCanvas(scanCanvas);
+          if (raw && !applyScannedQrPayload(raw)) {
+            setSheetScanError('Kode terbaca tetapi bukan format QR SISA (SISA-XXXX).');
+          }
+        } finally {
+          busy = false;
+        }
+      }, 300);
+    } catch {
+      setSheetScanError('Izin kamera belum aktif. Unggah gambar struk QR atau pilih entri di bawah.');
+    }
+  };
+
+  const onQrImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSheetScanError(null);
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('gagal'));
+        el.src = url;
+      });
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 1000 / Math.max(img.width, img.height));
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+      const raw = await detectBarcodeFromCanvas(c);
+      if (!raw || !applyScannedQrPayload(raw)) {
+        setSheetScanError('QR SISA tidak ditemukan pada gambar tersebut.');
+      }
+    } catch {
+      setSheetScanError('Gagal membaca gambar QR.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   useEffect(
     () => () => {
       scanJobIdRef.current++;
       window.clearTimeout(timer.current);
       stopCamera();
+      stopSheetScanner();
       if (photoRef.current) URL.revokeObjectURL(photoRef.current);
     },
-    [stopCamera],
+    [stopCamera, stopSheetScanner],
   );
 
   const finishScanToForm = useCallback(
@@ -471,8 +587,9 @@ export default function Pilah() {
 
   const save = (next = '/apoteker') => {
     if (!reading || !matched || !cls || !reason || !Number.isFinite(left)) return;
+    const id = `u-${Date.now()}`;
     const e: PilahEntry = {
-      id: `u-${Date.now()}`,
+      id,
       pillar: 'PILAH',
       date: new Date().toISOString(),
       region: OWN_PHARMACY.region,
@@ -504,7 +621,7 @@ export default function Pilah() {
     };
     addEntry(e);
     showToast('Tersimpan · ±30 detik');
-    nav(next);
+    nav(next === 'meso' ? `/segera/efek-samping?entry=${id}` : next);
   };
 
   const back = () => {
@@ -897,11 +1014,49 @@ export default function Pilah() {
         }
         overlay={
           qrSheet && (
-            <Sheet title="Pilih QR SISA pasien" onClose={() => setQrSheet(false)}>
+            <Sheet
+              title="Pindai / Pilih QR SISA pasien"
+              onClose={() => {
+                stopSheetScanner();
+                setQrSheet(false);
+              }}
+            >
               <p className="-mt-2 mb-3 text-small text-ink-2">
-                Simulasi pindai: pilih kode dari struk QR yang dibawa warga. Jumlah diterima terisi otomatis dari entri CEGAH.
+                Arahkan kamera ke struk QR CEGAH yang dibawa warga, unggah foto QR, atau pilih cepat dari entri CEGAH terakhir.
               </p>
-              <div className="divide-y divide-line overflow-hidden rounded-card border border-line">
+
+              {sheetScanning ? (
+                <div className="mb-3 space-y-2">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-card bg-deep">
+                    <video ref={sheetVideoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
+                    <span className="pointer-events-none absolute left-6 right-6 h-0.5 animate-scan rounded-full bg-light shadow-[0_0_12px_2px_rgba(95,211,188,0.7)]" />
+                  </div>
+                  <Button variant="secondary" size="sm" block icon={<X size={16} />} onClick={stopSheetScanner}>
+                    Tutup kamera QR
+                  </Button>
+                </div>
+              ) : (
+                <div className="mb-3 grid grid-cols-2 gap-2">
+                  <Button variant="primary" size="sm" block icon={<Camera size={16} />} onClick={() => void startSheetScanner()}>
+                    Kamera QR
+                  </Button>
+                  <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-btn border-[1.5px] border-mid bg-card px-3 text-[13px] font-semibold text-mid transition active:bg-tint">
+                    <ImageUp size={16} />
+                    Foto QR
+                    <input type="file" accept="image/*" className="sr-only" onChange={onQrImageUpload} />
+                  </label>
+                </div>
+              )}
+
+              {sheetScanError && (
+                <div className="mb-3 flex items-start gap-2 rounded-input bg-warn-bg p-2.5 text-small text-ink">
+                  <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warn" />
+                  <span>{sheetScanError}</span>
+                </div>
+              )}
+
+              <p className="mb-1.5 text-label text-ink-2">Entri CEGAH terakhir</p>
+              <div className="max-h-52 divide-y divide-line overflow-y-auto rounded-card border border-line">
                 {cegahList.map((c) => {
                   const p = productById(c.productId);
                   return (
@@ -909,6 +1064,7 @@ export default function Pilah() {
                       key={c.id}
                       type="button"
                       onClick={() => {
+                        stopSheetScanner();
                         setQtyReceived(String(c.qtyGiven));
                         setQrCode(c.code);
                         setQrSheet(false);
@@ -1117,8 +1273,8 @@ export default function Pilah() {
         </section>
 
         {reason === 'Efek samping' && (
-          <Button variant="secondary" block icon={<FileText size={18} />} onClick={() => save('/segera/efek-samping')}>
-            Simpan & buat draf laporan efek samping (pengembangan)
+          <Button variant="secondary" block icon={<FileText size={18} />} onClick={() => save('meso')}>
+            Simpan & buat draf laporan efek samping (MESO)
           </Button>
         )}
       </div>

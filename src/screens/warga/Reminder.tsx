@@ -1,15 +1,17 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Check, ChevronRight, Gift, Info, MapPin, Pill, PartyPopper } from 'lucide-react';
+import { CalendarPlus, Check, ChevronRight, Gift, Info, MapPin, Pill, PartyPopper } from 'lucide-react';
 import { Screen } from '../../components/Screen';
+import { Button } from '../../components/Button';
 import { PackIllustration } from '../../components/PackIllustration';
 import { cx } from '../../lib/format';
+import { downloadDoseCalendarIcs } from '../../lib/ics';
 import { useSisa } from '../../store/SisaContext';
 import { DOSE_TIMES, WargaHeader, useWargaPlan } from './shared';
 
 export default function Reminder() {
   const plan = useWargaPlan();
   const { search } = useLocation();
-  const { doses, toggleDose } = useSisa();
+  const { doses, toggleDose, showToast } = useSisa();
   const taken = doses[plan.code] ?? [];
   const isTaken = (i: number) => Boolean(taken[i]);
   const takenCount = Array.from({ length: plan.total }, (_, i) => isTaken(i)).filter(Boolean).length;
@@ -108,10 +110,23 @@ export default function Reminder() {
                       '1 dosis'
                     )}
                   </span>
-                </button>
+            </button>
               );
             })}
           </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            block
+            className="mt-3"
+            icon={<CalendarPlus size={17} />}
+            onClick={() => {
+              downloadDoseCalendarIcs(plan, times);
+              showToast('Jadwal alarm (.ics) diunduh ke HP/komputer');
+            }}
+          >
+            Pasang alarm di Kalender HP (.ics)
+          </Button>
         </section>
 
         <section className="card p-4">

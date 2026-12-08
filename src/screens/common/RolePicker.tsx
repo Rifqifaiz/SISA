@@ -40,7 +40,7 @@ export default function RolePicker() {
           <Logo size={48} variant="glass" />
           <div>
             <p className="text-[22px] font-bold leading-7 tracking-[1px]">SISA</p>
-            <p className="text-small text-white/80">Sistem Inteligensi Sampah Obat</p>
+            <p className="text-small text-white/80">Sistem Inteligensi Sampah Adaptif</p>
           </div>
         </div>
         <p className="mt-5 text-h2 font-medium leading-6">

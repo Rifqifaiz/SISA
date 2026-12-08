@@ -20,6 +20,7 @@ import { Button } from '../../components/Button';
 import { StatCard } from '../../components/StatCard';
 import { OWN_PHARMACY } from '../../data/pharmacies';
 import { cx, fmtNum } from '../../lib/format';
+import { printDashboardPdf } from '../../lib/printReport';
 import {
   antibioticGroups,
   filterEntries,
@@ -410,7 +411,21 @@ export default function Dashboard({ variant }: { variant: 'pemantau' | 'apoteker
           <Button variant="primary" icon={<Download size={18} />} onClick={downloadCsv} className="px-3">
             Unduh CSV
           </Button>
-          <Button variant="secondary" icon={<FileDown size={18} />} onClick={() => showToast('Simulasi unduhan PDF')} className="px-3">
+          <Button
+            variant="secondary"
+            icon={<FileDown size={18} />}
+            onClick={() =>
+              printDashboardPdf({
+                regionLabel: region === 'Semua' ? 'Semua Wilayah' : region,
+                days,
+                kpis: k,
+                groups,
+                reasons,
+                kecamatan: kec,
+              })
+            }
+            className="px-3"
+          >
             Unduh PDF
           </Button>
         </div>

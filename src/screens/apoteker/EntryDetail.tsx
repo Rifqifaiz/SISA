@@ -1,7 +1,8 @@
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { Lock, Package, Recycle, TriangleAlert } from 'lucide-react';
+import { FileText, Lock, Package, Recycle, TriangleAlert } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
+import { Button } from '../../components/Button';
 import { RiskBadge } from '../../components/RiskBadge';
 import { OlahFlow } from '../../components/OlahFlow';
 import { entryRisk, entryTitle } from '../../components/EntryRow';
@@ -27,6 +28,7 @@ function Rows({ rows }: { rows: [string, string][] }) {
 
 export default function EntryDetail() {
   const { id } = useParams();
+  const nav = useNavigate();
   const { entries } = useSisa();
   const e = entries.find((x) => x.id === id);
   const header = <AppHeader title="Detail entri" back="/apoteker/riwayat" />;
@@ -92,6 +94,16 @@ export default function EntryDetail() {
               <p className="text-small font-medium text-ink">Interpretasi sisa adalah indikasi, bukan diagnosis.</p>
               <p className="text-small text-ink-2">{RULES_NOTE}</p>
             </section>
+            {e.reason === 'Efek samping' && (
+              <Button
+                variant="secondary"
+                block
+                icon={<FileText size={18} />}
+                onClick={() => nav(`/segera/efek-samping?entry=${e.id}`)}
+              >
+                Buka Draf Laporan Efek Samping (MESO)
+              </Button>
+            )}
             <div className="flex gap-3 rounded-card bg-tint p-4">
               <Lock size={18} className="mt-0.5 shrink-0 text-mid" />
               <p className="text-small text-ink-2">Tanpa nama dan nomor telepon. Foto tidak disimpan.</p>

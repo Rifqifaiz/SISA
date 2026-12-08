@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, CheckCircle2, Maximize2, Printer, Search, TriangleAlert, X } from 'lucide-react';
+import { Check, CheckCircle2, ExternalLink, Maximize2, Printer, Search, Share2, TriangleAlert, X } from 'lucide-react';
 import { AppHeader, PillarChip, Screen } from '../../components/Screen';
 import { Stepper } from '../../components/Stepper';
 import { Button } from '../../components/Button';
@@ -11,7 +11,8 @@ import { PRODUCTS_ANTIBIOTIC_FIRST, productById, type Product } from '../../data
 import { classifyAtc } from '../../data/rules';
 import { OWN_PHARMACY } from '../../data/pharmacies';
 import { makeCode } from '../../data/seed';
-import { wargaUrl } from '../../lib/qr';
+import { wargaPath, wargaUrl } from '../../lib/qr';
+import { printCegahReceipt } from '../../lib/printReport';
 import { cx } from '../../lib/format';
 import { useSisa } from '../../store/SisaContext';
 import type { CegahEntry } from '../../types';
@@ -58,6 +59,7 @@ export default function Cegah() {
   const [checks, setChecks] = useState([false, false, false]);
   const [entry, setEntry] = useState<CegahEntry | null>(null);
   const [patientView, setPatientView] = useState(false);
+  const qrBoxRef = useRef<HTMLDivElement | null>(null);
 
   const daysN = Number(days) || 0;
   const needed = freq * daysN;
@@ -164,7 +166,7 @@ export default function Cegah() {
           </div>
 
           <div className="card flex flex-col items-center p-5">
-            <div className="rounded-input border border-line p-3">
+            <div ref={qrBoxRef} className="rounded-input border border-line p-3">
               <QRCodeSVG value={url} size={188} fgColor="#0B2B3C" bgColor="#FFFFFF" level="M" />
             </div>
             <p className="mt-3 font-mono text-[22px] font-bold tracking-[2px] text-deep">{entry.code}</p>
@@ -186,18 +188,58 @@ export default function Cegah() {
             ))}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <Button variant="gradient" block icon={<Maximize2 size={18} />} onClick={() => setPatientView(true)}>
               Tampilkan ke pasien
             </Button>
-            <Button
-              variant="secondary"
-              block
-              icon={<Printer size={18} />}
-              onClick={() => showToast('Simulasi: struk QR dikirim ke printer')}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                block
+                icon={<Printer size={17} />}
+                onClick={() => {
+                  const svgHtml = qrBoxRef.current?.innerHTML ?? '';
+                  printCegahReceipt(entry, prod, svgHtml, url);
+                }}
+              >
+                Cetak struk QR
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                block
+                icon={<Share2 size={17} />}
+                onClick={async () => {
+                  if (navigator.share) {
+                    try {
+                      await navigator.share({
+                        title: `Pengingat Obat SISA (${entry.code})`,
+                        text: `Jadwal minum ${prod.name} (${entry.freq}x1 sehari, ${entry.days} hari)`,
+                        url,
+                      });
+                      return;
+                    } catch {
+                      // user dibatalkan atau lanjut salin clipboard
+                    }
+                  }
+                  if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(url);
+                    showToast('Tautan pengingat warga disalin');
+                  }
+                }}
+              >
+                Bagikan link
+              </Button>
+            </div>
+            <button
+              type="button"
+              onClick={() => nav(wargaPath(entry))}
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-btn border border-line bg-surface px-3 text-small font-medium text-deep transition active:bg-tint"
             >
-              Cetak (simulasi)
-            </Button>
+              <ExternalLink size={15} className="text-mid" />
+              Buka halaman pengingat warga ({entry.code})
+            </button>
           </div>
         </div>
       </Screen>
