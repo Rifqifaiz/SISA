@@ -11,7 +11,7 @@ import { useSisa } from '../../store/SisaContext';
 
 const LIMITS: [string, string][] = [
   ['Formulir, klasifikasi risiko, dasbor', 'Prototipe berfungsi (data simulasi)'],
-  ['Pembacaan foto oleh AI', 'Disimulasikan; akurasi belum diuji'],
+  ['Pembacaan foto & prediksi kemasan', 'OCR & analisis visual di browser (akurasi belum diuji)'],
   ['Penghitungan tablet otomatis dari foto', 'Pengembangan lanjutan'],
   ['Integrasi barcode 2D BPOM / basis data resmi', 'Usulan pengembangan'],
   ['Laporan efek samping (farmakovigilans)', 'Usulan pengembangan'],

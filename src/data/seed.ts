@@ -95,7 +95,11 @@ export function expiryIsPast(expiry: string, now: Date): boolean {
 }
 
 export function estimatePrimaryKg(product: Product | undefined, qtyLeft: number): number {
-  if (product?.form === 'Suspensi') return 0.15;
+  if (product?.form === 'Suspensi' || product?.form === 'Sirup' || product?.unit === 'botol') {
+    return round(0.15 * Math.max(1, qtyLeft));
+  }
+  if (product?.unit === 'tube') return round(0.025 * Math.max(1, qtyLeft));
+  if (product?.unit === 'sachet') return round(0.008 * Math.max(1, qtyLeft));
   return round(0.01 + Math.max(0, qtyLeft) * 0.0015);
 }
 

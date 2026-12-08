@@ -63,6 +63,7 @@ export interface PilahEntry extends BaseEntry {
   secondaryKg: number;
   qrCode?: string;
   checkedFields?: number;
+  packagingType?: string;
 }
 
 export interface OlahEntry extends BaseEntry {

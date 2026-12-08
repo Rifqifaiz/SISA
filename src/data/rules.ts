@@ -12,24 +12,34 @@ export interface AtcRule {
 }
 
 export const ATC_RULES: AtcRule[] = [
-  { prefixes: ['J01', 'G03', 'H02', 'L01'], risk: 'Tinggi', container: 'B3_KHUSUS', category: 'Antibiotik, hormon, sitotoksik' },
-  { prefixes: ['M01', 'C', 'A10', 'N05', 'N06'], risk: 'Sedang', container: 'B3_UMUM', category: 'Obat keras lain' },
-  { prefixes: ['N02BE', 'A11', 'A02'], risk: 'Rendah', container: 'B3_UMUM', category: 'Obat bebas / suplemen' },
+  { prefixes: ['J01', 'G03', 'H02', 'L01', 'D07'], risk: 'Tinggi', container: 'B3_KHUSUS', category: 'Antibiotik, hormon, sitotoksik' },
+  { prefixes: ['M01', 'M04', 'C', 'A10', 'N05', 'N06', 'R03', 'A02BC', 'B01'], risk: 'Sedang', container: 'B3_UMUM', category: 'Obat keras lain' },
+  { prefixes: ['N02BE', 'A11', 'A02', 'R05', 'R06', 'A07', 'D01'], risk: 'Rendah', container: 'B3_UMUM', category: 'Obat bebas / suplemen' },
 ];
 
 export const ATC_LABELS: Record<string, string> = {
   J01: 'Antibakteri sistemik',
   H02: 'Kortikosteroid sistemik',
+  D07: 'Kortikosteroid topikal',
   G03: 'Hormon kelamin',
   L01: 'Antineoplastik (sitotoksik)',
   M01: 'Antiinflamasi dan antirematik',
+  M04: 'Obat antigout',
   C08: 'Penghambat kanal kalsium',
+  C09: 'Penghambat sistem renin-angiotensin',
+  C10: 'Penurun lipid / statin',
   A10: 'Obat diabetes',
   N02: 'Analgesik',
   N05: 'Psikoleptik',
   N06: 'Psikoanaleptik',
   A11: 'Vitamin',
   A02: 'Obat gangguan asam lambung',
+  A07: 'Antidiare & elektrolit',
+  B01: 'Antitrombotik',
+  D01: 'Antijamur topikal',
+  R03: 'Obat saluran napas obstruktif',
+  R05: 'Obat batuk dan pilek',
+  R06: 'Antihistamin sistemik',
 };
 
 export interface Classification {

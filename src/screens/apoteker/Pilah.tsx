@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Camera,
   CheckCircle2,
   FileText,
+  ImageUp,
+  Layers,
   Lock,
   Package,
   QrCode,
   Recycle,
+  RefreshCw,
   ScanBarcode,
   Sparkles,
   Trash2,
@@ -20,13 +23,12 @@ import { Button } from '../../components/Button';
 import { NumberField } from '../../components/NumberField';
 import { RiskBadge } from '../../components/RiskBadge';
 import { Sheet } from '../../components/Sheet';
-import { ConfidenceField, type Confidence } from '../../components/ConfidenceField';
+import { ConfidenceField, ConfidenceTag, type Confidence } from '../../components/ConfidenceField';
 import { PackIllustration } from '../../components/PackIllustration';
 import {
   AI_FIELD_LABELS,
   PRODUCTS,
   SAMPLE_PHOTOS,
-  productByActive,
   productById,
   type AiFieldKey,
   type Product,
@@ -36,19 +38,33 @@ import { CONTAINERS, RULES_NOTE, classifyAtc } from '../../data/rules';
 import { KECAMATAN, OWN_PHARMACY } from '../../data/pharmacies';
 import { SECONDARY_KG, estimatePrimaryKg, expiryIsPast } from '../../data/seed';
 import { cx, fmtDateShort } from '../../lib/format';
+import {
+  PACKAGING_CATALOG,
+  PACKAGING_KINDS,
+  analyzePackagingPhoto,
+  buildResultFromBarcodePayload,
+  detectBarcodeFromCanvas,
+  packagingForSample,
+  resolveProductFromFields,
+  type PackagingKind,
+  type PackagingPrediction,
+  type ScanResult,
+} from '../../lib/packagingScanner';
 import { useSisa } from '../../store/SisaContext';
 import { REASONS, type CegahEntry, type PilahEntry, type Reason } from '../../types';
 
 type Phase = 'camera' | 'reading' | 'form' | 'questions' | 'result';
-type Source = 'contoh' | 'barcode' | 'kamera';
+type Source = 'contoh' | 'barcode' | 'kamera' | 'galeri';
+type LiveCameraMode = 'photo' | 'barcode' | null;
 
 const STEPS = ['Foto kemasan', 'Periksa hasil AI', 'Tanya warga', 'Klasifikasi'];
 const PHASE_STEP: Record<Phase, number> = { camera: 0, reading: 0, form: 1, questions: 2, result: 3 };
 const FIELD_ORDER: AiFieldKey[] = ['name', 'active', 'strength', 'form', 'batch', 'expiry'];
 const SOURCE_LABEL: Record<Source, string> = {
   contoh: 'Dari foto contoh',
-  barcode: 'Dari barcode 2D',
-  kamera: 'Dari kamera',
+  barcode: 'Dari barcode / QR 2D',
+  kamera: 'Dari kamera langsung',
+  galeri: 'Dari foto unggahan',
 };
 
 interface Reading {
@@ -58,6 +74,8 @@ interface Reading {
   values: Record<AiFieldKey, string>;
   confidence: Record<AiFieldKey, Confidence>;
   hints: Partial<Record<AiFieldKey, string>>;
+  packaging: PackagingPrediction;
+  ocrRawText?: string;
 }
 
 function readingFromSample(s: SamplePhoto, source: Source): Reading {
@@ -73,10 +91,18 @@ function readingFromSample(s: SamplePhoto, source: Source): Reading {
   const confidence = Object.fromEntries(
     FIELD_ORDER.map((k) => [k, s.uncertain[k] ? 'periksa' : 'yakin']),
   ) as Record<AiFieldKey, Confidence>;
-  return { product, glossy: Boolean(s.glossy), source, values, confidence, hints: s.uncertain };
+  return {
+    product,
+    glossy: Boolean(s.glossy),
+    source,
+    values,
+    confidence,
+    hints: s.uncertain,
+    packaging: packagingForSample(s, product),
+  };
 }
 
-function readingFromBarcode(): Reading {
+function readingFromSimulatedBarcode(): Reading {
   const product = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
   const now = new Date();
   const exp = new Date(now.getFullYear(), now.getMonth() + Math.floor(Math.random() * 30) - 6, 1);
@@ -90,11 +116,36 @@ function readingFromBarcode(): Reading {
     expiry: `${pad(exp.getMonth() + 1)}/${exp.getFullYear()}`,
   };
   const confidence = Object.fromEntries(FIELD_ORDER.map((k) => [k, 'yakin'])) as Record<AiFieldKey, Confidence>;
-  return { product, glossy: false, source: 'barcode', values, confidence, hints: {} };
+  return {
+    product,
+    glossy: false,
+    source: 'barcode',
+    values,
+    confidence,
+    hints: {},
+    packaging: {
+      kind: product.form === 'Suspensi' ? 'Botol Sirup / Cairan' : 'Dus Karton (Kemasan Sekunder)',
+      confidence: 'yakin',
+      cues: ['Data kode matriks 2D kemasan (simulasi)'],
+    },
+  };
+}
+
+function readingFromScanResult(res: ScanResult, source: Source): Reading {
+  return {
+    product: res.product,
+    glossy: res.glossy,
+    source,
+    values: res.values,
+    confidence: res.confidence,
+    hints: res.hints,
+    packaging: res.packaging,
+    ocrRawText: res.ocrRawText,
+  };
 }
 
 function Viewfinder({ children, scanning = true, caption }: { children?: ReactNode; scanning?: boolean; caption?: string }) {
-  const corner = 'absolute h-8 w-8 border-light';
+  const corner = 'pointer-events-none absolute h-8 w-8 border-light';
   return (
     <div className="relative aspect-[16/11] w-full overflow-hidden rounded-card bg-deep">
       {children}
@@ -105,11 +156,11 @@ function Viewfinder({ children, scanning = true, caption }: { children?: ReactNo
       {scanning && (
         <span
           aria-hidden
-          className="absolute left-6 right-6 h-0.5 animate-scan rounded-full bg-light shadow-[0_0_12px_2px_rgba(95,211,188,0.7)]"
+          className="pointer-events-none absolute left-6 right-6 h-0.5 animate-scan rounded-full bg-light shadow-[0_0_12px_2px_rgba(95,211,188,0.7)]"
         />
       )}
       {caption && (
-        <span className="absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/[0.18] bg-deep/80 px-3 py-1 text-label text-white">
+        <span className="pointer-events-none absolute bottom-3 left-1/2 max-w-[88%] -translate-x-1/2 truncate rounded-full border border-white/[0.18] bg-deep/85 px-3 py-1 text-label text-white">
           {caption}
         </span>
       )}
@@ -123,46 +174,255 @@ export default function Pilah() {
   const [phase, setPhase] = useState<Phase>('camera');
   const [reading, setReading] = useState<Reading | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [scanStatus, setScanStatus] = useState('AI membaca kemasan…');
   const [touched, setTouched] = useState<Partial<Record<AiFieldKey, boolean>>>({});
+  const [packagingTouched, setPackagingTouched] = useState(false);
   const [qtyReceived, setQtyReceived] = useState('');
   const [qtyLeft, setQtyLeft] = useState('');
   const [reason, setReason] = useState<Reason | null>(null);
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [kecamatan, setKecamatan] = useState(OWN_PHARMACY.kecamatan);
   const [qrSheet, setQrSheet] = useState(false);
+
+  // Live camera state
+  const [cameraMode, setCameraMode] = useState<LiveCameraMode>(null);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const barcodeLoopRef = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const photoRef = useRef<string | null>(null);
+  const scanJobIdRef = useRef(0);
+
+  const stopCamera = useCallback(() => {
+    window.clearInterval(barcodeLoopRef.current);
+    barcodeLoopRef.current = undefined;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+    setCameraMode(null);
+  }, []);
+
+  const clearTemporaryPhoto = useCallback(() => {
+    if (photoRef.current) {
+      URL.revokeObjectURL(photoRef.current);
+      photoRef.current = null;
+    }
+    setPhotoUrl(null);
+  }, []);
 
   useEffect(
     () => () => {
+      scanJobIdRef.current++;
       window.clearTimeout(timer.current);
+      stopCamera();
       if (photoRef.current) URL.revokeObjectURL(photoRef.current);
     },
-    [],
+    [stopCamera],
   );
 
-  const start = (r: Reading, url: string | null = null) => {
+  const finishScanToForm = useCallback(
+    (nextReading: Reading, detectedQr?: string, detectedQty?: number) => {
+      clearTemporaryPhoto();
+      setReading(nextReading);
+      setTouched({});
+      setPackagingTouched(false);
+      if (detectedQr) setQrCode(detectedQr);
+      if (detectedQty) setQtyReceived(String(detectedQty));
+      setPhase('form');
+    },
+    [clearTemporaryPhoto],
+  );
+
+  const startSimulated = (r: Reading) => {
+    stopCamera();
+    scanJobIdRef.current++;
     setReading(r);
     setTouched({});
-    setPhotoUrl(url);
-    photoRef.current = url;
+    setPackagingTouched(false);
+    clearTemporaryPhoto();
+    setScanStatus('AI membaca kemasan & memprediksi jenis wadah…');
     setPhase('reading');
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      // Privasi: foto dihapus setelah dibaca.
-      if (photoRef.current) URL.revokeObjectURL(photoRef.current);
-      photoRef.current = null;
-      setPhotoUrl(null);
       setPhase('form');
-    }, 1700);
+    }, 1300);
   };
 
-  const onCamera = (e: ChangeEvent<HTMLInputElement>) => {
+  const runRealPhotoAnalysis = useCallback(
+    async (input: Blob | HTMLCanvasElement, previewUrl: string | null, source: Source, fileName = '') => {
+      stopCamera();
+      const jobId = ++scanJobIdRef.current;
+      window.clearTimeout(timer.current);
+      clearTemporaryPhoto();
+      if (previewUrl) {
+        photoRef.current = previewUrl;
+        setPhotoUrl(previewUrl);
+      }
+      setScanStatus('Memproses citra & mengenali bentuk kemasan…');
+      setPhase('reading');
+
+      try {
+        const res = await analyzePackagingPhoto(
+          input,
+          (msg) => {
+            if (scanJobIdRef.current === jobId) setScanStatus(msg);
+          },
+          fileName,
+        );
+        if (scanJobIdRef.current !== jobId) return;
+        finishScanToForm(readingFromScanResult(res, source), res.detectedQrCode, res.detectedQtyGiven);
+      } catch {
+        if (scanJobIdRef.current !== jobId) return;
+        showToast('Gagal memproses foto, silakan isi atau coba foto ulang');
+        const fallbackProduct = PRODUCTS[10];
+        finishScanToForm({
+          product: fallbackProduct,
+          glossy: false,
+          source,
+          values: { name: '', active: '', strength: '', form: 'Tablet', batch: '', expiry: '' },
+          confidence: {
+            name: 'periksa',
+            active: 'periksa',
+            strength: 'periksa',
+            form: 'periksa',
+            batch: 'periksa',
+            expiry: 'periksa',
+          },
+          hints: {
+            name: 'Foto tidak dapat dibaca otomatis — silakan ketik nama obat.',
+            active: 'Ketik zat aktif sesuai kemasan.',
+          },
+          packaging: {
+            kind: 'Dus + Blister / Strip',
+            confidence: 'periksa',
+            cues: ['Mohon pilih jenis kemasan secara manual'],
+          },
+        });
+      }
+    },
+    [clearTemporaryPhoto, finishScanToForm, showToast, stopCamera],
+  );
+
+  const openLiveCamera = useCallback(
+    async (mode: 'photo' | 'barcode', nextFacing = facingMode) => {
+      stopCamera();
+      setCameraError(null);
+      setCameraMode(mode);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraMode(null);
+        setCameraError('Browser ini tidak mendukung akses kamera langsung. Gunakan tombol Unggah / Ambil Foto.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: nextFacing },
+            width: { ideal: 1280 },
+            height: { ideal: 880 },
+          },
+          audio: false,
+        });
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
+        setCameraReady(true);
+      } catch {
+        setCameraMode(null);
+        setCameraError('Izin kamera belum diberikan atau kamera tidak tersedia. Anda tetap bisa mengunggah foto kemasan.');
+      }
+    },
+    [facingMode, stopCamera],
+  );
+
+  // Attach stream if video element mounts right after cameraMode switches
+  useEffect(() => {
+    if (cameraMode && streamRef.current && videoRef.current && videoRef.current.srcObject !== streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cameraMode, cameraReady]);
+
+  // Continuous live barcode / QR 2D scanning loop when in barcode mode
+  useEffect(() => {
+    if (phase !== 'camera' || cameraMode !== 'barcode' || !cameraReady) return;
+    let busy = false;
+    const scanCanvas = document.createElement('canvas');
+
+    barcodeLoopRef.current = window.setInterval(async () => {
+      if (busy) return;
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || video.videoWidth === 0) return;
+      busy = true;
+      try {
+        const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+        scanCanvas.width = Math.round(video.videoWidth * scale);
+        scanCanvas.height = Math.round(video.videoHeight * scale);
+        scanCanvas.getContext('2d')?.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+        const code = await detectBarcodeFromCanvas(scanCanvas);
+        if (code) {
+          stopCamera();
+          const parsed = buildResultFromBarcodePayload(code);
+          finishScanToForm(readingFromScanResult(parsed, 'barcode'), parsed.detectedQrCode, parsed.detectedQtyGiven);
+          showToast('Kode berhasil dipindai');
+        }
+      } finally {
+        busy = false;
+      }
+    }, 320);
+
+    return () => {
+      window.clearInterval(barcodeLoopRef.current);
+      barcodeLoopRef.current = undefined;
+    };
+  }, [cameraMode, cameraReady, finishScanToForm, phase, showToast, stopCamera]);
+
+  const captureFromLiveVideo = () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0) return;
+    const canvas = document.createElement('canvas');
+    const maxDim = 1280;
+    const scale = Math.max(video.videoWidth, video.videoHeight) > maxDim
+      ? maxDim / Math.max(video.videoWidth, video.videoHeight)
+      : 1;
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      (blob) => {
+        const preview = blob ? URL.createObjectURL(blob) : null;
+        void runRealPhotoAnalysis(canvas, preview, 'kamera');
+      },
+      'image/jpeg',
+      0.9,
+    );
+  };
+
+  const toggleFacingMode = () => {
+    const next = facingMode === 'environment' ? 'user' : 'environment';
+    setFacingMode(next);
+    if (cameraMode) {
+      void openLiveCamera(cameraMode, next);
+    }
+  };
+
+  const onFileSelected = (e: ChangeEvent<HTMLInputElement>, source: Source) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const sample = SAMPLE_PHOTOS[Math.floor(Math.random() * SAMPLE_PHOTOS.length)];
-    start(readingFromSample(sample, 'kamera'), URL.createObjectURL(file));
+    const preview = URL.createObjectURL(file);
+    void runRealPhotoAnalysis(file, preview, source, file.name);
   };
 
   const setField = (k: AiFieldKey, v: string) => {
@@ -171,8 +431,27 @@ export default function Pilah() {
     setTouched((t) => ({ ...t, [k]: true }));
   };
 
-  // Klasifikasi deterministik dari tabel ATC (bukan AI).
-  const matched = reading ? productByActive(reading.values.active) ?? reading.product : null;
+  const setPackagingKind = (kind: PackagingKind) => {
+    if (!reading) return;
+    setReading({
+      ...reading,
+      glossy: kind === 'Blister / Strip Aluminium–PVC' || kind === 'Blister Kosong (Tanpa Sisa Obat)',
+      packaging: {
+        ...reading.packaging,
+        kind,
+      },
+    });
+    setPackagingTouched(true);
+  };
+
+  // Klasifikasi deterministik dari tabel ATC (bukan AI), responsif terhadap koreksi zat aktif/nama dagang.
+  const matched = useMemo(
+    () =>
+      reading
+        ? resolveProductFromFields(reading.values.active, reading.values.name, reading.values.form, reading.product)
+        : null,
+    [reading],
+  );
   const cls = matched ? classifyAtc(matched.atc) : null;
   const received = qtyReceived === '' ? null : Number(qtyReceived);
   const left = qtyLeft === '' ? NaN : Number(qtyLeft);
@@ -180,7 +459,10 @@ export default function Pilah() {
   const pct = received && Number.isFinite(left) ? Math.round((left / received) * 100) : null;
   const largeLeftover = Boolean(matched?.antibiotic && pct !== null && pct >= 50);
   const expired = reading ? expiryIsPast(reading.values.expiry, new Date()) : false;
-  const needCheck = reading ? FIELD_ORDER.filter((k) => reading.confidence[k] === 'periksa' && !touched[k]).length : 0;
+  const needCheck = reading
+    ? FIELD_ORDER.filter((k) => reading.confidence[k] === 'periksa' && !touched[k]).length +
+      (reading.packaging.confidence === 'periksa' && !packagingTouched ? 1 : 0)
+    : 0;
 
   const cegahList = useMemo(
     () => entries.filter((e): e is CegahEntry => e.pillar === 'CEGAH').slice(0, 6),
@@ -198,12 +480,12 @@ export default function Pilah() {
       pharmacyId: OWN_PHARMACY.id,
       pharmacyName: OWN_PHARMACY.name,
       productId: matched.id,
-      name: reading.values.name,
-      active: reading.values.active,
-      strength: reading.values.strength,
-      form: reading.values.form,
-      batch: reading.values.batch,
-      expiry: reading.values.expiry,
+      name: reading.values.name.trim() || matched.name,
+      active: reading.values.active.trim() || matched.active,
+      strength: reading.values.strength.trim() || matched.strength,
+      form: reading.values.form.trim() || matched.form,
+      batch: reading.values.batch.trim() || '—',
+      expiry: reading.values.expiry.trim() || '—',
       expired,
       atc: matched.atc,
       risk: cls.risk,
@@ -212,9 +494,13 @@ export default function Pilah() {
       qtyLeft: left,
       reason,
       primaryKg: estimatePrimaryKg(matched, left),
-      secondaryKg: SECONDARY_KG,
+      secondaryKg:
+        reading.packaging.kind === 'Dus Karton (Kemasan Sekunder)' || reading.packaging.kind === 'Dus + Blister / Strip'
+          ? SECONDARY_KG
+          : 0,
       qrCode: qrCode ?? undefined,
-      checkedFields: Object.keys(touched).length,
+      checkedFields: Object.keys(touched).length + (packagingTouched ? 1 : 0),
+      packagingType: reading.packaging.kind,
     };
     addEntry(e);
     showToast('Tersimpan · ±30 detik');
@@ -222,40 +508,173 @@ export default function Pilah() {
   };
 
   const back = () => {
-    if (phase === 'form' || phase === 'reading') setPhase('camera');
-    else if (phase === 'questions') setPhase('form');
-    else if (phase === 'result') setPhase('questions');
-    else nav('/apoteker');
+    if (phase === 'reading') {
+      scanJobIdRef.current++;
+      window.clearTimeout(timer.current);
+      clearTemporaryPhoto();
+      setPhase('camera');
+    } else if (phase === 'form') {
+      setPhase('camera');
+    } else if (phase === 'questions') {
+      setPhase('form');
+    } else if (phase === 'result') {
+      setPhase('questions');
+    } else {
+      stopCamera();
+      nav('/apoteker');
+    }
   };
 
   const header = <AppHeader title="Catat Obat Sisa" chip={<PillarChip pillar="PILAH" />} onBack={back} />;
   const stepper = <Stepper steps={STEPS} current={PHASE_STEP[phase]} />;
 
-  // ——— 1. Kamera simulasi ———
+  // ——— 1. Kamera & Unggah Foto Nyata ———
   if (phase === 'camera') {
     return (
       <Screen header={header}>
         {stepper}
         <div className="px-5 pb-6 pt-4">
-          <Viewfinder caption="Arahkan ke kemasan atau barcode 2D">
-            <div className="absolute inset-0 grid place-items-center">
-              <Camera size={44} className="text-white/40" strokeWidth={1.5} />
-            </div>
+          <Viewfinder
+            scanning={Boolean(cameraMode)}
+            caption={
+              cameraMode === 'barcode'
+                ? 'Arahkan kode QR SISA / barcode 2D ke tengah'
+                : cameraMode === 'photo'
+                  ? 'Posisikan teks & bentuk kemasan terlihat jelas'
+                  : 'Pindai foto kemasan asli atau barcode 2D'
+            }
+          >
+            {cameraMode ? (
+              <>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="absolute right-3 top-3 z-10 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleFacingMode}
+                    aria-label="Ganti kamera depan atau belakang"
+                    className="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-deep/75 text-white backdrop-blur-sm active:scale-95"
+                  >
+                    <RefreshCw size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    aria-label="Tutup kamera"
+                    className="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-deep/75 text-white backdrop-blur-sm active:scale-95"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+                <Camera size={42} className="text-white/45" strokeWidth={1.5} />
+                <p className="text-[12px] text-white/75">
+                  Deteksi otomatis jenis kemasan (blister, dus, botol, tube, sachet) & pembacaan teks OCR
+                </p>
+              </div>
+            )}
           </Viewfinder>
 
-          <div className="mt-3 grid grid-cols-1 gap-2">
-            <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-btn border-[1.5px] border-mid bg-card px-3 text-[14px] font-semibold text-mid transition active:bg-tint">
-              <Camera size={18} strokeWidth={2} />
-              Gunakan kamera
-              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={onCamera} />
+          {cameraError && (
+            <div className="mt-2.5 flex items-start gap-2 rounded-input bg-warn-bg p-3 text-small text-ink">
+              <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />
+              <span>{cameraError}</span>
+            </div>
+          )}
+
+          {cameraMode === 'photo' && (
+            <div className="mt-3 grid grid-cols-1 gap-2">
+              <Button
+                variant="gradient"
+                block
+                disabled={!cameraReady}
+                icon={<Camera size={18} />}
+                onClick={captureFromLiveVideo}
+              >
+                {cameraReady ? 'Ambil Foto & Prediksi Kemasan' : 'Menyalakan kamera…'}
+              </Button>
+            </div>
+          )}
+
+          {cameraMode === 'barcode' && (
+            <div className="mt-3 grid grid-cols-1 gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                block
+                icon={<ScanBarcode size={18} />}
+                onClick={() => startSimulated(readingFromSimulatedBarcode())}
+              >
+                Tidak ada kode fisik? Gunakan contoh barcode 2D
+              </Button>
+            </div>
+          )}
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {cameraMode !== 'photo' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                block
+                icon={<Camera size={17} />}
+                onClick={() => void openLiveCamera('photo')}
+              >
+                Kamera langsung
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" block icon={<X size={17} />} onClick={stopCamera}>
+                Tutup kamera
+              </Button>
+            )}
+
+            <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-btn border-[1.5px] border-mid bg-card px-3 text-[13px] font-semibold text-mid transition active:bg-tint">
+              <ImageUp size={17} strokeWidth={2} />
+              Unggah foto
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => onFileSelected(e, 'galeri')}
+              />
             </label>
-            <Button variant="secondary" size="sm" block icon={<ScanBarcode size={18} />} onClick={() => start(readingFromBarcode())}>
-              Pindai barcode 2D
-            </Button>
           </div>
 
-          <h2 className="mt-6 text-h2 text-deep">Foto contoh</h2>
-          <p className="text-small text-ink-2">Ketuk salah satu untuk mensimulasikan foto kemasan.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-btn border border-line bg-surface px-2.5 text-[12px] font-medium text-deep transition active:bg-tint">
+              <Camera size={15} strokeWidth={2} />
+              Kamera sistem HP
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={(e) => onFileSelected(e, 'kamera')}
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() =>
+                cameraMode === 'barcode'
+                  ? startSimulated(readingFromSimulatedBarcode())
+                  : void openLiveCamera('barcode')
+              }
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-btn border border-line bg-surface px-2.5 text-[12px] font-medium text-deep transition active:bg-tint"
+            >
+              <ScanBarcode size={15} />
+              Pindai barcode / QR
+            </button>
+          </div>
+
+          <h2 className="mt-6 text-h2 text-deep">Foto contoh cepat</h2>
+          <p className="text-small text-ink-2">Atau ketuk contoh di bawah untuk demo cepat tanpa memotret.</p>
           <div className="mt-3 grid grid-cols-4 gap-2">
             {SAMPLE_PHOTOS.map((s) => {
               const p = productById(s.productId)!;
@@ -263,7 +682,7 @@ export default function Pilah() {
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => start(readingFromSample(s, 'contoh'))}
+                  onClick={() => startSimulated(readingFromSample(s, 'contoh'))}
                   className="card flex flex-col items-center px-1 pb-2 pt-1 transition duration-200 active:shadow-lift"
                 >
                   <PackIllustration product={p} glossy={s.glossy} className="h-14 w-full" />
@@ -278,22 +697,23 @@ export default function Pilah() {
   }
 
   // ——— 2. AI membaca… ———
-  if (phase === 'reading' && reading) {
+  if (phase === 'reading') {
     return (
       <Screen header={header}>
         {stepper}
         <div className="px-5 pb-6 pt-4">
-          <Viewfinder caption="AI membaca…">
+          <Viewfinder caption="Menganalisis kemasan…">
             {photoUrl ? (
-              <img src={photoUrl} alt="Foto kemasan" className="absolute inset-0 h-full w-full object-cover" />
-            ) : (
+              <img src={photoUrl} alt="Foto kemasan yang sedang dipindai" className="absolute inset-0 h-full w-full object-cover" />
+            ) : reading ? (
               <div className="absolute inset-0 grid place-items-center bg-tint">
                 <PackIllustration product={reading.product} glossy={reading.glossy} className="h-[78%] w-[78%]" />
               </div>
-            )}
+            ) : null}
           </Viewfinder>
           <div className="mt-5 flex items-center gap-2 text-body font-medium text-deep" role="status">
-            <Sparkles size={18} className="text-mid" /> AI membaca kemasan…
+            <Sparkles size={18} className="shrink-0 text-mid" />
+            <span>{scanStatus}</span>
           </div>
           <div className="mt-4 space-y-4" aria-hidden>
             {FIELD_ORDER.map((k) => (
@@ -310,7 +730,11 @@ export default function Pilah() {
 
   if (!reading || !matched || !cls) return null;
 
-  // ——— 3. Formulir hasil AI ———
+  const packInfo = PACKAGING_CATALOG[reading.packaging.kind];
+  const packagingTagState: 'yakin' | 'periksa' | 'diperiksa' =
+    reading.packaging.confidence === 'periksa' ? (packagingTouched ? 'diperiksa' : 'periksa') : 'yakin';
+
+  // ——— 3. Formulir hasil AI & Prediksi Kemasan ———
   if (phase === 'form') {
     return (
       <Screen
@@ -325,10 +749,10 @@ export default function Pilah() {
         <div className="space-y-4 px-5 pb-6 pt-4">
           <div className="card flex items-center gap-3 p-3">
             <div className="grid h-16 w-20 shrink-0 place-items-center rounded-input bg-tint">
-              <PackIllustration product={reading.product} glossy={reading.glossy} className="h-14 w-[72px]" />
+              <PackIllustration product={matched} glossy={reading.glossy} className="h-14 w-[72px]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-h2 text-deep">Hasil bacaan AI</p>
+              <p className="text-h2 text-deep">Hasil bacaan & prediksi</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-medium text-mid">{SOURCE_LABEL[reading.source]}</span>
                 {reading.source !== 'barcode' && (
@@ -345,8 +769,74 @@ export default function Pilah() {
             <p className="text-body font-medium">AI membantu membaca, apoteker yang memutuskan.</p>
           </div>
 
+          {/* Kartu Prediksi Jenis Kemasan */}
+          <section className="card space-y-3 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-tint-2 text-mid">
+                  <Layers size={17} />
+                </span>
+                <div>
+                  <p className="text-label text-ink-2">Prediksi jenis kemasan</p>
+                  <p className="text-small font-semibold text-deep">{packInfo.layer}</p>
+                </div>
+              </div>
+              <ConfidenceTag state={packagingTagState} />
+            </div>
+
+            <div>
+              <label htmlFor="jenis-kemasan" className="sr-only">
+                Jenis kemasan
+              </label>
+              <select
+                id="jenis-kemasan"
+                value={reading.packaging.kind}
+                onChange={(e) => setPackagingKind(e.target.value as PackagingKind)}
+                className={cx(
+                  'input font-medium',
+                  packagingTagState === 'periksa' && 'border-warn bg-warn-bg focus:border-mid',
+                )}
+              >
+                {PACKAGING_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="rounded-input bg-surface p-3 text-small">
+              <p className="font-medium text-ink">Material: {packInfo.material}</p>
+              <p className="mt-1 text-ink-2">{packInfo.sortingAdvice}</p>
+              {reading.packaging.cues.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {reading.packaging.cues.map((cue) => (
+                    <span key={cue} className="rounded-full border border-line bg-card px-2 py-0.5 text-[11px] text-ink-2">
+                      {cue}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {packInfo.isEmptyBlister && (
+              <div className="space-y-2 rounded-input bg-warn-bg p-3 text-small text-ink">
+                <p className="flex items-start gap-2">
+                  <Recycle size={16} className="mt-0.5 shrink-0 text-mid" />
+                  <span>
+                    Kemasan terprediksi sebagai <b>blister kosong</b>. Bila memang tidak ada sisa obat di dalamnya, gunakan jalur{' '}
+                    <b>OLAH</b>.
+                  </span>
+                </p>
+                <Button variant="secondary" size="sm" block onClick={() => nav('/apoteker/olah')}>
+                  Pindah ke Setor Blister Kosong (OLAH)
+                </Button>
+              </div>
+            )}
+          </section>
+
           <div className="flex items-center justify-between gap-3 text-small">
-            <span className="text-ink-2">Ketuk kolom untuk mengoreksi.</span>
+            <span className="text-ink-2">Ketuk kolom untuk mengoreksi identitas obat.</span>
             {needCheck > 0 ? (
               <span className="shrink-0 rounded-full bg-warn-bg px-2 py-0.5 text-label text-ink ring-1 ring-inset ring-warn">
                 {needCheck} perlu diperiksa
@@ -370,11 +860,22 @@ export default function Pilah() {
             ))}
           </div>
 
+          {reading.ocrRawText && (
+            <details className="card p-3.5 text-small">
+              <summary className="cursor-pointer font-medium text-deep">
+                Lihat teks mentah hasil pindaian kamera/OCR
+              </summary>
+              <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-input bg-surface p-2.5 font-mono text-[11px] text-ink-2">
+                {reading.ocrRawText}
+              </pre>
+            </details>
+          )}
+
           <div className="flex gap-3 rounded-card bg-tint p-4">
             <Lock size={18} className="mt-0.5 shrink-0 text-mid" />
             <p className="text-small text-ink-2">
-              <b className="font-semibold text-ink">Tanpa nama dan nomor telepon. Foto dihapus setelah dibaca.</b> Yang disimpan: zat
-              aktif, golongan, kekuatan, sisa/jumlah diterima, status kedaluwarsa, alasan, kecamatan, tanggal.
+              <b className="font-semibold text-ink">Tanpa nama dan nomor telepon. Foto dihapus setelah dibaca.</b> Yang disimpan: jenis
+              kemasan, zat aktif, golongan, kekuatan, sisa/jumlah diterima, status kedaluwarsa, alasan, kecamatan, tanggal.
             </p>
           </div>
         </div>
@@ -384,6 +885,8 @@ export default function Pilah() {
 
   // ——— 4. Pertanyaan ke warga ———
   if (phase === 'questions') {
+    const displayName = reading.values.name.trim() || matched.name;
+    const displayActive = reading.values.active.trim() || matched.active;
     return (
       <Screen
         header={header}
@@ -430,10 +933,13 @@ export default function Pilah() {
         {stepper}
         <div className="space-y-4 px-5 pb-6 pt-4">
           <div className="flex items-center gap-3">
-            <PackIllustration product={reading.product} className="h-10 w-12 shrink-0" />
-            <p className="min-w-0 flex-1 truncate text-small text-ink-2">
-              <b className="text-ink">{reading.values.name}</b> · {reading.values.active} {reading.values.strength}
-            </p>
+            <PackIllustration product={matched} glossy={reading.glossy} className="h-10 w-12 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-small text-ink-2">
+                <b className="text-ink">{displayName}</b> · {displayActive} {reading.values.strength}
+              </p>
+              <p className="truncate text-[11px] text-mid">{reading.packaging.kind}</p>
+            </div>
           </div>
 
           <section className="card space-y-3 p-4">
@@ -513,6 +1019,10 @@ export default function Pilah() {
 
   // ——— 5. Kartu klasifikasi ———
   const container = CONTAINERS[cls.container];
+  const displayName = reading.values.name.trim() || matched.name;
+  const displayActive = reading.values.active.trim() || matched.active;
+  const displayExpiry = reading.values.expiry.trim() || '—';
+
   return (
     <Screen
       header={header}
@@ -529,9 +1039,9 @@ export default function Pilah() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-label text-ink-2">Kartu klasifikasi</p>
-                <p className="text-h2 text-deep">{reading.values.name}</p>
+                <p className="text-h2 text-deep">{displayName}</p>
                 <p className="text-small text-ink-2">
-                  {reading.values.active} · {reading.values.strength}
+                  {displayActive} · {reading.values.strength || matched.strength}
                 </p>
               </div>
               <RiskBadge risk={cls.risk} size="md" />
@@ -559,14 +1069,20 @@ export default function Pilah() {
           </div>
 
           <div className="space-y-2 border-t border-line p-4">
-            <p className="text-label text-ink-2">Instruksi kemasan</p>
+            <p className="text-label text-ink-2">Instruksi kemasan ({reading.packaging.kind})</p>
+            <div className="rounded-input border border-line bg-surface p-3 text-small">
+              <p className="font-semibold text-deep">
+                {packInfo.layer} · {packInfo.material}
+              </p>
+              <p className="mt-1 text-ink-2">{packInfo.sortingAdvice}</p>
+            </div>
             <div className="flex items-center gap-3 rounded-input bg-tint p-3">
               <Recycle size={20} className="shrink-0 text-mid" />
               <p className="text-small font-medium text-ink">Pisahkan dus & brosur → Wadah Daur Ulang</p>
             </div>
             <div className="flex items-center gap-3 rounded-input bg-tint p-3">
               <Package size={20} className="shrink-0 text-mid" />
-              <p className="text-small font-medium text-ink">Blister/botol tetap ikut wadah B3</p>
+              <p className="text-small font-medium text-ink">Blister/botol berisi obat tetap ikut wadah B3</p>
             </div>
           </div>
 
@@ -586,9 +1102,10 @@ export default function Pilah() {
 
         <section className="card divide-y divide-line">
           {[
+            ['Jenis kemasan', reading.packaging.kind],
             ['Sisa / diterima', `${left} / ${received ?? '—'} ${matched.unit}${pct !== null ? ` (${pct}%)` : ''}`],
             ['Alasan', reason ?? '—'],
-            ['Kedaluwarsa', `${reading.values.expiry} · ${expired ? 'sudah lewat' : 'belum lewat'}`],
+            ['Kedaluwarsa', `${displayExpiry}${displayExpiry !== '—' ? ` · ${expired ? 'sudah lewat' : 'belum lewat'}` : ''}`],
             ['Kecamatan', kecamatan],
             ['QR SISA', qrCode ?? 'Tidak ada'],
           ].map(([k, v]) => (

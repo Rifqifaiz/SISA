@@ -61,6 +61,7 @@ export default function EntryDetail() {
           <>
             <Rows
               rows={[
+                ...(e.packagingType ? ([['Jenis kemasan', e.packagingType]] as [string, string][]) : []),
                 ['Zat aktif', e.active],
                 ['Kekuatan / bentuk', `${e.strength} · ${e.form}`],
                 ['Golongan ATC', `${e.atc} · ${classifyAtc(e.atc).atcLabel}`],

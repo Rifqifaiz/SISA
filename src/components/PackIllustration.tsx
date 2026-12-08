@@ -17,7 +17,8 @@ export function PackIllustration({
   const band = BANDS[Math.max(0, PRODUCTS.findIndex((p) => p.id === product.id)) % BANDS.length];
   const label = title ?? `Kemasan ${product.name}`;
 
-  if (product.form === 'Suspensi') {
+  if (product.form === 'Suspensi' || product.form === 'Sirup' || product.form === 'Tetes') {
+    const shortTitle = product.name.split(' ')[0].slice(0, 11) || 'Sirup';
     return (
       <svg viewBox="0 0 120 96" className={className} role="img" aria-label={label}>
         <rect x="46" y="6" width="28" height="13" rx="3" fill={band} />
@@ -25,12 +26,30 @@ export function PackIllustration({
         <rect x="34" y="26" width="52" height="64" rx="11" fill="#FFFFFF" stroke="#CFE3E6" strokeWidth="1.5" />
         <rect x="35" y="44" width="50" height="30" fill="#E8F5F3" />
         <text x="60" y="58" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#0B2B3C" fontFamily="Poppins, sans-serif">
-          Antasa
+          {shortTitle}
         </text>
         <text x="60" y="68" textAnchor="middle" fontSize="6.5" fill="#5B6B6E" fontFamily="Poppins, sans-serif">
-          Sirup · {product.strength}
+          {product.form} · {product.strength}
         </text>
         <path d="M40 34 Q42 30 46 30" stroke="#FFFFFF" strokeWidth="3" fill="none" strokeLinecap="round" opacity="0.9" />
+      </svg>
+    );
+  }
+
+  if (product.form === 'Krim' || product.form === 'Salep' || product.form === 'Gel') {
+    const shortTitle = product.name.split(' ')[0].slice(0, 12) || product.form;
+    return (
+      <svg viewBox="0 0 120 96" className={className} role="img" aria-label={label}>
+        <rect x="12" y="39" width="12" height="18" rx="2" fill={band} />
+        <polygon points="24,36 32,30 102,28 102,68 32,66 24,60" fill="#FFFFFF" stroke="#CFE3E6" strokeWidth="1.5" />
+        <rect x="102" y="27" width="6" height="42" rx="1.5" fill="#CFE3E6" />
+        <rect x="38" y="34" width="56" height="9" rx="2" fill={band} />
+        <text x="66" y="53" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#0B2B3C" fontFamily="Poppins, sans-serif">
+          {shortTitle}
+        </text>
+        <text x="66" y="62" textAnchor="middle" fontSize="6.5" fill="#5B6B6E" fontFamily="Poppins, sans-serif">
+          {product.form} · {product.strength}
+        </text>
       </svg>
     );
   }
