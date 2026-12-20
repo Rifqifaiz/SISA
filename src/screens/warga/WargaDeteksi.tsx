@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Box,
   Camera,
   CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Gift,
   Grid2x2,
+  KeyRound,
   MapPin,
   Pill,
   RefreshCw,
@@ -30,7 +34,9 @@ import {
   analyzeMedicinePhoto,
   buildDetectionFromEntry,
   buildSecondaryPackagingResult,
+  getSavedVisionApiKey,
   searchMedicinesForWarga,
+  setSavedVisionApiKey,
   type DetectionMethod,
   type MedicineSearchHit,
   type WargaDetectionResult,
@@ -44,6 +50,7 @@ type Phase = 'idle' | 'scanning' | 'result';
 const CURATED_SAMPLE_SLUGS = ['amoxsan', 'ciprofloxacin', 'microgynon', 'dexamethasone', 'sanmol', 'mixagrip'];
 
 const METHOD_LABEL: Record<DetectionMethod, string> = {
+  'vision-ai': 'AI Vision (Gemini) + Tabel ATC',
   'visual-match': 'Sidik Visual + Tabel ATC',
   'ocr-lokal': 'AI OCR Kamera + Tabel ATC',
   'foto-contoh': 'Foto Contoh + Tabel ATC',
@@ -71,6 +78,12 @@ export default function WargaDeteksi() {
   const [cameraReady, setCameraReady] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraError, setCameraError] = useState<string | null>(null);
+
+  // Pengaturan opsional AI Vision (Gemini API Key lokal di browser)
+  const [visionKey, setVisionKey] = useState(() => getSavedVisionApiKey());
+  const [visionModalOpen, setVisionModalOpen] = useState(false);
+  const [visionDraftKey, setVisionDraftKey] = useState(() => getSavedVisionApiKey());
+  const [showKeyText, setShowKeyText] = useState(false);
 
   // Pencarian manual & modal katalog 87 foto obat Indonesia
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,7 +188,9 @@ export default function WargaDeteksi() {
         if (scanJobRef.current !== jobId) return;
         setResult(detected);
         setPhase('result');
-        if (detected.recognized) {
+        if (detected.visionFallbackNote) {
+          showToast(detected.visionFallbackNote, 'warn');
+        } else if (detected.recognized) {
           showToast(`Terdeteksi: ${detected.drugName} → Kompartemen ${detected.compartment}`);
         } else {
           showToast('Teks kurang jelas — pilih nama obat dari daftar di bawah', 'warn');
@@ -286,6 +301,29 @@ export default function WargaDeteksi() {
     nav('/warga?mode=berpoin');
   };
 
+  const openVisionModal = () => {
+    setVisionDraftKey(visionKey);
+    setShowKeyText(false);
+    setVisionModalOpen(true);
+  };
+
+  const handleSaveVisionKey = (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = visionDraftKey.trim();
+    setSavedVisionApiKey(cleaned);
+    setVisionKey(cleaned);
+    setVisionModalOpen(false);
+    showToast(cleaned ? 'AI Vision (Gemini) diaktifkan untuk kamera' : 'Beralih ke mode OCR Lokal');
+  };
+
+  const handleDisableVision = () => {
+    setSavedVisionApiKey('');
+    setVisionKey('');
+    setVisionDraftKey('');
+    setVisionModalOpen(false);
+    showToast('AI Vision dimatikan · Kembali ke OCR Lokal gratis');
+  };
+
   const resetScanner = () => {
     scanJobRef.current += 1;
     window.clearTimeout(sampleTimerRef.current);
@@ -323,7 +361,7 @@ export default function WargaDeteksi() {
   return (
     <Screen nav="warga" header={<WargaHeader subtitle="Deteksi kemasan obat · Kamera AI + Tabel ATC" />}>
       <div className="space-y-3.5 px-4 pb-6 pt-3.5">
-        {/* Ringkasan fungsi di atas */}
+        {/* Ringkasan fungsi & status mesin pembaca di atas */}
         <section className="rounded-card bg-sisa-grad p-3.5 text-white shadow-card">
           <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0">
@@ -340,6 +378,26 @@ export default function WargaDeteksi() {
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-input bg-white/15 text-light">
               <ScanLine size={21} aria-hidden="true" />
             </span>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/15 pt-2.5">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-white/95">
+              <span
+                aria-hidden="true"
+                className={cx('h-2 w-2 shrink-0 rounded-full', visionKey ? 'bg-light' : 'bg-white/60')}
+              />
+              <span className="truncate">
+                {visionKey ? 'AI Vision Aktif (Gemini)' : 'Mesin: OCR Lokal (Gratis)'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={openVisionModal}
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 text-[11px] font-semibold text-white transition hover:bg-white/25"
+            >
+              <KeyRound size={12} aria-hidden="true" />
+              {visionKey ? 'Ubah AI Vision' : 'Aktifkan AI Vision'}
+            </button>
           </div>
         </section>
 
@@ -598,6 +656,18 @@ export default function WargaDeteksi() {
         {/* ==================== FASE 3: HASIL DETEKSI ==================== */}
         {phase === 'result' && result && compMeta && (
           <div className="space-y-3 animate-pop">
+            {result.visionFallbackNote && (
+              <div role="status" className="flex items-start gap-2 rounded-card border border-warn/45 bg-warn-bg p-3 text-[11.5px] text-deep">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{result.visionFallbackNote}</p>
+                  <button type="button" onClick={openVisionModal} className="mt-0.5 font-semibold text-mid underline">
+                    Periksa pengaturan AI Vision
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Banner Arah Kompartemen (Merah A / Teal B / Hijau C) */}
             <section
               className="rounded-card p-4 text-white shadow-card"
@@ -862,6 +932,76 @@ export default function WargaDeteksi() {
             <p className="py-4 text-center text-small text-ink-2">Tidak ada kemasan yang cocok dengan kata kunci tersebut.</p>
           )}
         </div>
+      </ModalDialog>
+
+      {/* Modal Pengaturan AI Vision (Gemini API Key Opsional) */}
+      <ModalDialog
+        open={visionModalOpen}
+        title="Pengaturan AI Vision (Opsional)"
+        subtitle="Tingkatkan akurasi baca kemasan silau, buram, miring, atau di luar kamus lokal."
+        onClose={() => setVisionModalOpen(false)}
+      >
+        <form onSubmit={handleSaveVisionKey} className="space-y-3.5">
+          <div className="rounded-input border border-mid/25 bg-tint/50 p-3 text-[12px] leading-relaxed text-ink">
+            <p>
+              Dengan memasukkan <b>Gemini API Key</b> gratis, kamera akan membaca foto menggunakan{' '}
+              <b>Gemini 2.5 Flash Vision</b>. Penentuan kompartemen <b>A / B / C</b> tetap dikunci mengikuti{' '}
+              <b>tabel aturan kode ATC</b>.
+            </p>
+            <p className="mt-1.5 text-[11px] text-ink-2">
+              Kunci hanya disimpan di browser perangkat Anda (<span className="font-mono">localStorage</span>) dan tidak
+              pernah dikirim ke server lain. Bila kosong atau kuota habis, sistem otomatis memakai OCR lokal gratis.
+            </p>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="vision-api-key" className="text-[12px] font-semibold text-deep">
+                Gemini API Key
+              </label>
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-mid hover:underline"
+              >
+                Buat key gratis
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            </div>
+            <div className="relative">
+              <input
+                id="vision-api-key"
+                type={showKeyText ? 'text' : 'password'}
+                value={visionDraftKey}
+                onChange={(e) => setVisionDraftKey(e.target.value)}
+                placeholder="AIzaSy…"
+                autoComplete="off"
+                spellCheck={false}
+                className="input pr-11 font-mono text-[13px]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKeyText((v) => !v)}
+                aria-label={showKeyText ? 'Sembunyikan API Key' : 'Tampilkan API Key'}
+                className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-md text-ink-2 hover:bg-tint"
+              >
+                {showKeyText ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Button type="submit" variant="gradient" block icon={<Sparkles size={16} />}>
+              Simpan &amp; Aktifkan AI Vision
+            </Button>
+            {visionKey && (
+              <Button type="button" variant="secondary" size="sm" block onClick={handleDisableVision}>
+                Nonaktifkan AI Vision (Pakai OCR Lokal)
+              </Button>
+            )}
+          </div>
+        </form>
       </ModalDialog>
     </Screen>
   );

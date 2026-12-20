@@ -3,7 +3,33 @@ import { INDONESIAN_MEDICINES, type MedicineDictEntry } from '../data/indonesian
 import { REAL_MEDICINE_IMAGES, type RealMedicineImageEntry } from '../data/medicineImages';
 import type { Compartment, RiskLevel } from '../types';
 
-export type DetectionMethod = 'visual-match' | 'ocr-lokal' | 'foto-contoh' | 'pencarian-manual' | 'kemasan-sekunder';
+export type DetectionMethod =
+  | 'vision-ai'
+  | 'visual-match'
+  | 'ocr-lokal'
+  | 'foto-contoh'
+  | 'pencarian-manual'
+  | 'kemasan-sekunder';
+
+const VISION_KEY_STORAGE = 'sisa-gemini-vision-key';
+
+export function getSavedVisionApiKey(): string {
+  try {
+    return (localStorage.getItem(VISION_KEY_STORAGE) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setSavedVisionApiKey(key: string): void {
+  try {
+    const trimmed = key.trim();
+    if (trimmed) localStorage.setItem(VISION_KEY_STORAGE, trimmed);
+    else localStorage.removeItem(VISION_KEY_STORAGE);
+  } catch {
+    /* abaikan error penyimpanan */
+  }
+}
 
 export type PackagingFormLabel =
   | 'Strip / Kemasan Primer'
@@ -12,6 +38,15 @@ export type PackagingFormLabel =
   | 'Botol Sirup / Cairan'
   | 'Tube Krim / Salep'
   | 'Sachet / Kemasan Foil';
+
+const VALID_PACKAGING_FORMS: PackagingFormLabel[] = [
+  'Strip / Kemasan Primer',
+  'Dus Karton + Kemasan Primer',
+  'Dus Karton / Brosur Saja',
+  'Botol Sirup / Cairan',
+  'Tube Krim / Salep',
+  'Sachet / Kemasan Foil',
+];
 
 export interface MedicineSearchHit {
   entry: MedicineDictEntry;
@@ -40,6 +75,7 @@ export interface WargaDetectionResult {
   previewDataUrl: string;
   candidates: MedicineSearchHit[];
   ocrExcerpt?: string;
+  visionFallbackNote?: string;
 }
 
 const GENERIC_SALT_WORDS = new Set([
@@ -697,11 +733,197 @@ function canvasToCompactPreview(source: HTMLCanvasElement): string {
   return c.toDataURL('image/jpeg', 0.74);
 }
 
+// ==================== MULTIMODAL AI VISION (GEMINI 2.5 FLASH, OPSIONAL) ====================
+
+interface GeminiVisionResponse {
+  recognized?: boolean;
+  isSecondaryOnly?: boolean;
+  tradeName?: string;
+  activeIngredient?: string;
+  strength?: string;
+  dosageForm?: string;
+  atcCode?: string;
+  atcGroup?: string;
+  packagingForm?: PackagingFormLabel;
+}
+
+async function analyzeWithGeminiVision(
+  canvas: HTMLCanvasElement,
+  apiKey: string,
+  previewDataUrl: string,
+  onProgress?: (msg: string) => void,
+): Promise<{ result: WargaDetectionResult | null; errorNote?: string }> {
+  onProgress?.('Menganalisis foto kemasan dengan AI Vision (Gemini)…');
+
+  const maxDim = 1024;
+  const scale = Math.max(canvas.width, canvas.height) > maxDim ? maxDim / Math.max(canvas.width, canvas.height) : 1;
+  const sendCanvas = document.createElement('canvas');
+  sendCanvas.width = Math.max(1, Math.round(canvas.width * scale));
+  sendCanvas.height = Math.max(1, Math.round(canvas.height * scale));
+  sendCanvas.getContext('2d')?.drawImage(canvas, 0, 0, sendCanvas.width, sendCanvas.height);
+
+  const dataUrl = sendCanvas.toDataURL('image/jpeg', 0.86);
+  const base64Data = dataUrl.split(',')[1];
+  if (!base64Data) return { result: null };
+
+  const prompt = `Anda adalah asisten farmasi Indonesia untuk membantu warga memilah obat sisa ke 3 kompartemen dropbox SISA.
+Analisis foto kemasan obat berikut (bisa berupa strip/foil mengilap, dus obat, botol sirup/tetes, tube krim/salep, sachet, atau dus/brosur kertas kosong; teks mungkin miring, silau, atau sebagian terpotong).
+Kenali merek dagang Indonesia (mis. Amoxsan, Ciprofloxacin, Microgynon, Dexamethasone, Sanmol, Panadol, Bodrex, Promag, Mixagrip, Mefinal, Cataflam, Amlodipine, Metformin, Vitacimin, OBH Combi, Tolak Angin, dll.) atau nama generiknya, lalu petakan zat aktifnya dalam Bahasa Indonesia beserta kode ATC WHO yang tepat.
+Kembalikan HANYA objek JSON valid dengan skema berikut:
+{
+  "recognized": boolean,
+  "isSecondaryOnly": boolean (true HANYA jika foto jelas memperlihatkan dus karton luar atau brosur kertas kosong tanpa sisa obat di dalamnya),
+  "tradeName": "nama dagang/produk pada kemasan, atau string kosong jika tidak terlihat",
+  "activeIngredient": "nama zat aktif utama dalam Bahasa Indonesia (mis. Amoksisilin, Parasetamol, Siprofloksasin, Levonorgestrel + Etinilestradiol)",
+  "strength": "kekuatan dosis mis. 500 mg, 5 mg, 60 ml, 0,1% (kosongkan jika tidak terlihat)",
+  "dosageForm": "Tablet | Kaplet | Kapsul | Sirup | Suspensi | Krim | Salep | Gel | Serbuk | Tetes | Karton / Kertas",
+  "atcCode": "kode ATC WHO mis. J01CA04, J01MA02, G03AA07, H02AB02, L01BA01, N02BE01, M01AE01, atau NON-ATC bila hanya dus/brosur kosong",
+  "atcGroup": "golongan farmakologi singkat mis. Antibiotik · Penisilin, Hormon kontrasepsi, Analgesik-antipiretik",
+  "packagingForm": "pilih TEPAT SATU: Strip / Kemasan Primer | Dus Karton + Kemasan Primer | Dus Karton / Brosur Saja | Botol Sirup / Cairan | Tube Krim / Salep | Sachet / Kemasan Foil"
+}`;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 16000);
+
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [{ text: prompt }, { inlineData: { mimeType: 'image/jpeg', data: base64Data } }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+          },
+        }),
+      },
+    );
+
+    if (!resp.ok) {
+      const reason =
+        resp.status === 400 || resp.status === 401 || resp.status === 403
+          ? 'API Key AI Vision tidak valid atau belum aktif — beralih ke OCR lokal.'
+          : resp.status === 429
+            ? 'Kuota AI Vision sementara penuh — beralih ke OCR lokal.'
+            : 'AI Vision sedang tidak terjangkau — beralih ke OCR lokal.';
+      return { result: null, errorNote: reason };
+    }
+
+    const json = (await resp.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return { result: null, errorNote: 'Respons AI Vision kosong — beralih ke OCR lokal.' };
+
+    const parsed = JSON.parse(rawText) as GeminiVisionResponse;
+
+    if (parsed.isSecondaryOnly) {
+      return {
+        result: {
+          ...buildSecondaryPackagingResult(previewDataUrl),
+          method: 'vision-ai',
+        },
+      };
+    }
+
+    // Silang-cocokkan dengan kamus obat Indonesia agar kode ATC konsisten, lalu klasifikasi lewat tabel ATC
+    const dictHits = rankMedicinesInText(`${parsed.tradeName ?? ''} ${parsed.activeIngredient ?? ''}`);
+    const topDict = dictHits[0] && dictHits[0].score >= 0.74 ? dictHits[0].entry : null;
+
+    const candidates: MedicineSearchHit[] = dictHits.slice(0, 4).map((h) => {
+      const { risk, compartment } = classifyByAtc(h.entry.atc);
+      return {
+        entry: h.entry,
+        tradeName: h.entry.defaultName,
+        atcCode: h.entry.atc,
+        group: h.entry.group,
+        compartment,
+        risk,
+        sampleImageUrl: findSampleImageForDictId(h.entry.id),
+      };
+    });
+
+    const tradeName = parsed.tradeName?.trim() || topDict?.defaultName || '';
+    const activeIngredient = parsed.activeIngredient?.trim() || topDict?.active || '';
+    const strength = parsed.strength?.trim() || topDict?.defaultStrength || '—';
+    const dosageForm = parsed.dosageForm?.trim() || topDict?.defaultForm || 'Tablet';
+    const rawAtc = (topDict?.atc || parsed.atcCode?.trim().toUpperCase() || '').replace(/[^A-Z0-9-]/g, '');
+    const atcCode = rawAtc || 'PERLU CEK';
+    const atcGroup = parsed.atcGroup?.trim() || topDict?.group || 'Obat umum';
+    const packagingForm: PackagingFormLabel =
+      parsed.packagingForm && VALID_PACKAGING_FORMS.includes(parsed.packagingForm)
+        ? parsed.packagingForm
+        : topDict
+          ? inferPackagingFormFromEntry(topDict)
+          : 'Strip / Kemasan Primer';
+
+    if (!parsed.recognized && !topDict && !tradeName && !activeIngredient) {
+      return {
+        result: {
+          recognized: false,
+          confidence: 'periksa',
+          method: 'vision-ai',
+          drugName: 'Kemasan belum terbaca penuh',
+          activeIngredient: 'Arahkan foto lebih dekat atau pilih nama obat di bawah',
+          strength: '—',
+          dosageForm,
+          atcCode: 'PERLU CEK',
+          atcGroup: 'Konfirmasi manual disarankan',
+          risk: 'Sedang',
+          compartment: 'B',
+          packagingForm,
+          disposalSteps: [
+            'Gunakan kolom pencarian nama obat di bawah untuk memastikan apakah obat masuk Kompartemen A (Antibiotik/Hormon/Sitotoksik) atau Kompartemen B (Obat Lain).',
+            'Pisahkan dus karton luar & brosur kertas ke Kompartemen C (Hijau).',
+          ],
+          previewDataUrl,
+          candidates,
+        },
+      };
+    }
+
+    // Penentuan kompartemen SELALU mengikuti tabel aturan kode ATC (classifyByAtc)
+    const { risk, compartment } = classifyByAtc(atcCode === 'PERLU CEK' ? 'N02BE01' : atcCode);
+
+    return {
+      result: {
+        recognized: true,
+        confidence: parsed.recognized ? 'tinggi' : 'sedang',
+        method: 'vision-ai',
+        drugName: tradeName || activeIngredient,
+        activeIngredient: activeIngredient || tradeName,
+        strength,
+        dosageForm,
+        atcCode,
+        atcGroup,
+        risk,
+        compartment,
+        packagingForm,
+        disposalSteps: buildDisposalSteps(compartment, packagingForm),
+        previewDataUrl,
+        candidates,
+      },
+    };
+  } catch {
+    return { result: null, errorNote: 'Koneksi AI Vision gagal atau timeout — beralih otomatis ke OCR lokal.' };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
  * Menganalisis foto kemasan obat langsung di peramban untuk Web Warga:
- * 1. Sidik visual 64-bit dHash + RGB terhadap 87 foto referensi obat Indonesia
- * 2. Multi-pass OCR lokal (tesseract.js) dicocokkan ke kamus 220+ obat Indonesia
- * 3. Klasifikasi kompartemen A / B / C selalu ditentukan oleh tabel aturan kode ATC (classifyByAtc).
+ * 1. Bila API key AI Vision aktif, gunakan Gemini 2.5 Flash Multimodal Vision (lebih tahan silau/buram)
+ * 2. Sidik visual 64-bit dHash + RGB terhadap 87 foto referensi obat Indonesia
+ * 3. Multi-pass OCR lokal (tesseract.js) dicocokkan ke kamus 220+ obat Indonesia
+ * 4. Klasifikasi kompartemen A / B / C selalu ditentukan oleh tabel aturan kode ATC (classifyByAtc).
  */
 export async function analyzeMedicinePhoto(
   source: Blob | HTMLCanvasElement,
@@ -729,20 +951,34 @@ export async function analyzeMedicinePhoto(
   }
 
   const previewDataUrl = canvasToCompactPreview(rawColorCanvas);
+  let visionFallbackNote: string | undefined;
 
-  // 1. Cek sidik visual 87 kemasan obat asli terlebih dahulu (instan)
+  // 1. Jika user mengaktifkan AI Vision (Gemini API Key), coba analisis multimodal terlebih dahulu
+  const visionKey = getSavedVisionApiKey();
+  if (visionKey) {
+    const visionOut = await analyzeWithGeminiVision(rawColorCanvas, visionKey, previewDataUrl, onProgress);
+    if (visionOut.result) {
+      return visionOut.result;
+    }
+    visionFallbackNote = visionOut.errorNote;
+  }
+
+  // 2. Cek sidik visual 87 kemasan obat asli terlebih dahulu (instan)
   const visualRef = matchRealPackagingVisual(rawColorCanvas);
   if (visualRef && visualRef.distance <= 5) {
     onProgress?.('Kemasan dikenali · Menentukan kompartemen sesuai tabel ATC…');
-    return buildDetectionFromEntry(visualRef.dictEntry, {
-      tradeName: visualRef.imgEntry.tradeName,
-      previewDataUrl,
-      method: 'visual-match',
-      confidence: 'tinggi',
-    });
+    return {
+      ...buildDetectionFromEntry(visualRef.dictEntry, {
+        tradeName: visualRef.imgEntry.tradeName,
+        previewDataUrl,
+        method: 'visual-match',
+        confidence: 'tinggi',
+      }),
+      visionFallbackNote,
+    };
   }
 
-  // 2. Jalankan Multi-Pass OCR lokal di peramban
+  // 3. Jalankan Multi-Pass OCR lokal di peramban
   const ocrText = await runMultiPassOcr(rawColorCanvas, onProgress);
   const cleanFileHint = /^img[_-]?\d+|^image|^photo|^dsc|^pxl|^whatsapp|^screenshot/i.test(fileNameHint)
     ? ''
@@ -800,17 +1036,20 @@ export async function analyzeMedicinePhoto(
         ? `${baseName} ${detectedStrength}`
         : baseName;
 
-    return buildDetectionFromEntry(topHit.entry, {
-      tradeName,
-      strength: detectedStrength ?? topHit.entry.defaultStrength,
-      dosageForm: detectedForm ?? topHit.entry.defaultForm,
-      previewDataUrl,
-      method: visualRef && visualRef.dictEntry.id === topHit.entry.id ? 'visual-match' : 'ocr-lokal',
-      confidence: topHit.score >= 0.84 ? 'tinggi' : 'sedang',
-      packagingForm: inferPackagingFormFromEntry(topHit.entry, ocrText),
-      candidates,
-      ocrExcerpt: ocrText.replace(/\s+/g, ' ').trim().slice(0, 110) || undefined,
-    });
+    return {
+      ...buildDetectionFromEntry(topHit.entry, {
+        tradeName,
+        strength: detectedStrength ?? topHit.entry.defaultStrength,
+        dosageForm: detectedForm ?? topHit.entry.defaultForm,
+        previewDataUrl,
+        method: visualRef && visualRef.dictEntry.id === topHit.entry.id ? 'visual-match' : 'ocr-lokal',
+        confidence: topHit.score >= 0.84 ? 'tinggi' : 'sedang',
+        packagingForm: inferPackagingFormFromEntry(topHit.entry, ocrText),
+        candidates,
+        ocrExcerpt: ocrText.replace(/\s+/g, ' ').trim().slice(0, 110) || undefined,
+      }),
+      visionFallbackNote,
+    };
   }
 
   // Fallback ramah jika foto buram / terlalu silau: arahkan pilih obat manual atau kompartemen B secara aman
@@ -835,5 +1074,6 @@ export async function analyzeMedicinePhoto(
     previewDataUrl,
     candidates,
     ocrExcerpt: ocrText.replace(/\s+/g, ' ').trim().slice(0, 110) || undefined,
+    visionFallbackNote,
   };
 }
