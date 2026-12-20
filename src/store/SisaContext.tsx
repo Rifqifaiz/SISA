@@ -30,6 +30,7 @@ import type {
   PointClaim,
   RedeemedVoucher,
   RiskLevel,
+  ScanClaimDraft,
   SealedBag,
   VoucherCatalogItem,
   WargaAccount,
@@ -313,6 +314,8 @@ interface SisaContextValue {
   showToast: (message: string, tone?: 'ok' | 'warn') => void;
   resetDemo: () => void;
   // Warga actions & selectors
+  pendingScanDraft: ScanClaimDraft | null;
+  setPendingScanDraft: (draft: ScanClaimDraft | null) => void;
   loginWarga: (name: string, email: string) => void;
   enterWargaGuest: () => void;
   logoutWarga: () => void;
@@ -356,6 +359,7 @@ const SisaContext = createContext<SisaContextValue | null>(null);
 
 export function SisaProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadState);
+  const [pendingScanDraft, setPendingScanDraft] = useState<ScanClaimDraft | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -715,6 +719,8 @@ export function SisaProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
       resetDemo,
+      pendingScanDraft,
+      setPendingScanDraft,
       loginWarga,
       enterWargaGuest,
       logoutWarga,
@@ -748,6 +754,7 @@ export function SisaProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
       resetDemo,
+      pendingScanDraft,
       loginWarga,
       enterWargaGuest,
       logoutWarga,

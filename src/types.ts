@@ -88,6 +88,17 @@ export interface WargaAccount {
   loggedInAt: string;
 }
 
+/** Draf hasil deteksi kamera Web Warga yang diteruskan otomatis ke form Mode Berpoin. */
+export interface ScanClaimDraft {
+  photoUrl: string;
+  photoLabel: string;
+  drugName: string;
+  activeIngredient: string;
+  atcCode: string;
+  risk: RiskLevel;
+  compartment: Compartment;
+}
+
 export interface LokasiSession {
   staffName: string;
   pointCode: string;

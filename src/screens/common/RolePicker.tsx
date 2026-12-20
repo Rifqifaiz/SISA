@@ -29,7 +29,7 @@ interface RoleOption {
 const ROLES: RoleOption[] = [
   {
     title: 'Web Warga & Mahasiswa (tanpa instal, login opsional)',
-    desc: 'Buang obat sisa lewat QR, cek peta Google Maps, edukasi AMR, & Poin SISA.',
+    desc: 'Buang obat sisa lewat QR, deteksi obat pakai kamera, peta dropbox, edukasi AMR, & Poin SISA.',
     to: '/warga',
     badge: '1 · Setor Mandiri',
     Icon: QrCode,

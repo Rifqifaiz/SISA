@@ -1,5 +1,5 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Camera,
@@ -12,6 +12,7 @@ import {
   Package,
   Pill,
   QrCode,
+  ScanLine,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -61,6 +62,8 @@ export default function WargaBuang() {
   const {
     wargaAccount,
     scannedDropbox,
+    pendingScanDraft,
+    setPendingScanDraft,
     claims,
     wargaPointsBalance,
     scanDropboxPoint,
@@ -71,7 +74,10 @@ export default function WargaBuang() {
     showToast,
   } = useSisa();
 
-  const [mode, setMode] = useState<BuangMode>('cepat');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [mode, setMode] = useState<BuangMode>(() =>
+    searchParams.get('mode') === 'berpoin' || pendingScanDraft ? 'berpoin' : 'cepat',
+  );
   const [quickDone, setQuickDone] = useState(false);
 
   // Form login dummy opsional
@@ -85,6 +91,24 @@ export default function WargaBuang() {
   const [compartment, setCompartment] = useState<Compartment>('A');
   const [reason, setReason] = useState<DisposalReason | ''>('');
   const [antiFraudError, setAntiFraudError] = useState<string | null>(null);
+
+  // Terapkan draf otomatis bila warga datang dari menu Deteksi Obat Kamera
+  useEffect(() => {
+    if (searchParams.get('mode') === 'berpoin') {
+      setMode('berpoin');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!pendingScanDraft) return;
+    setMode('berpoin');
+    setCompartment(pendingScanDraft.compartment);
+    setSelectedSample(null);
+    setUploadedPhotoUrl(null);
+    setUploadedFileName('');
+    setAntiFraudError(null);
+  }, [pendingScanDraft]);
 
   const activePoint = scannedDropbox ?? { code: '#00412', name: 'Klinik Kampus UI', kecamatan: 'Beji' };
 
@@ -114,6 +138,7 @@ export default function WargaBuang() {
     if (!file) return;
     try {
       const dataUrl = await compressImageToDataUrl(file);
+      setPendingScanDraft(null);
       setUploadedPhotoUrl(dataUrl);
       setUploadedFileName(file.name);
       setSelectedSample(null);
@@ -125,6 +150,7 @@ export default function WargaBuang() {
   };
 
   const handlePickSample = (sample: SampleMedicinePhoto) => {
+    setPendingScanDraft(null);
     setSelectedSample(sample);
     setUploadedPhotoUrl(null);
     setUploadedFileName('');
@@ -132,7 +158,7 @@ export default function WargaBuang() {
     setAntiFraudError(null);
   };
 
-  const activePhotoUrl = uploadedPhotoUrl ?? selectedSample?.imageUrl ?? null;
+  const activePhotoUrl = uploadedPhotoUrl ?? selectedSample?.imageUrl ?? pendingScanDraft?.photoUrl ?? null;
 
   const handleSubmitClaim = (e: FormEvent) => {
     e.preventDefault();
@@ -169,12 +195,14 @@ export default function WargaBuang() {
       photoUrl: activePhotoUrl,
       photoLabel: selectedSample
         ? `${selectedSample.drugName} di depan dropbox ${activePoint.code}`
-        : `Foto kamera (${uploadedFileName || 'kemasan'}) di depan dropbox ${activePoint.code}`,
-      aiDetectedDrug: selectedSample?.drugName ?? fallbackOcr.drug,
-      aiActiveIngredient: selectedSample?.activeIngredient ?? fallbackOcr.active,
-      atcCode: selectedSample?.atcCode ?? fallbackOcr.atc,
-      riskLevel: selectedSample?.risk ?? fallbackOcr.risk,
-      recommendedCompartment: selectedSample?.compartment ?? fallbackOcr.rec,
+        : pendingScanDraft
+          ? pendingScanDraft.photoLabel
+          : `Foto kamera (${uploadedFileName || 'kemasan'}) di depan dropbox ${activePoint.code}`,
+      aiDetectedDrug: selectedSample?.drugName ?? pendingScanDraft?.drugName ?? fallbackOcr.drug,
+      aiActiveIngredient: selectedSample?.activeIngredient ?? pendingScanDraft?.activeIngredient ?? fallbackOcr.active,
+      atcCode: selectedSample?.atcCode ?? pendingScanDraft?.atcCode ?? fallbackOcr.atc,
+      riskLevel: selectedSample?.risk ?? pendingScanDraft?.risk ?? fallbackOcr.risk,
+      recommendedCompartment: selectedSample?.compartment ?? pendingScanDraft?.compartment ?? fallbackOcr.rec,
       pointCodeVisible: true,
     });
 
@@ -185,6 +213,7 @@ export default function WargaBuang() {
     }
 
     showToast(res.message);
+    setPendingScanDraft(null);
     setSelectedSample(null);
     setUploadedPhotoUrl(null);
     setUploadedFileName('');
@@ -387,6 +416,25 @@ export default function WargaBuang() {
                   </Button>
                 </section>
 
+                {/* Pintasan Deteksi Obat Pakai Kamera */}
+                <Link
+                  to="/warga/deteksi"
+                  className="card flex items-center gap-3 border-mid/35 bg-card p-3.5 transition hover:border-mid hover:bg-tint/40"
+                >
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-input bg-tint text-mid">
+                    <ScanLine size={20} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold text-deep">Bingung obat masuk A atau B?</p>
+                    <p className="text-[11.5px] text-ink-2">
+                      Pindai kemasan dengan kamera AI untuk cek kode ATC &amp; kompartemen.
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-mid px-2.5 py-1 text-[11px] font-semibold text-white">
+                    Deteksi
+                  </span>
+                </Link>
+
                 {/* Ajakan ringkas Mode Berpoin */}
                 <section className="card space-y-2.5 border-mid/30 bg-tint/45 p-3.5">
                   <div>
@@ -544,19 +592,39 @@ export default function WargaBuang() {
 
                     {/* Pratinjau foto + stiker kode titik */}
                     {activePhotoUrl && (
-                      <div className="relative overflow-hidden rounded-input border border-mid/40 bg-surface">
-                        <img
-                          src={activePhotoUrl}
-                          alt="Pratinjau kemasan obat di depan dropbox"
-                          className="block h-36 w-full object-contain bg-white p-2"
-                        />
-                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-deep/90 px-2 py-1 font-mono text-[10px] font-bold text-light">
-                          <QrCode size={11} aria-hidden="true" />
-                          STIKER TITIK {activePoint.code} ✓
-                        </span>
-                        <span className="absolute bottom-2 right-2 rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-medium text-deep shadow-sm">
-                          {selectedSample ? selectedSample.drugName : uploadedFileName || 'Foto kamera'}
-                        </span>
+                      <div className="space-y-1.5">
+                        {pendingScanDraft && !uploadedPhotoUrl && !selectedSample && (
+                          <div className="flex items-center justify-between gap-2 rounded-input bg-compC-bg px-2.5 py-1.5 text-[11px] font-semibold text-compC">
+                            <span className="truncate">
+                              Diisi otomatis dari Deteksi Kamera: {pendingScanDraft.drugName} ({pendingScanDraft.atcCode})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPendingScanDraft(null)}
+                              className="shrink-0 underline"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        )}
+                        <div className="relative overflow-hidden rounded-input border border-mid/40 bg-surface">
+                          <img
+                            src={activePhotoUrl}
+                            alt="Pratinjau kemasan obat di depan dropbox"
+                            className="block h-36 w-full object-contain bg-white p-2"
+                          />
+                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-deep/90 px-2 py-1 font-mono text-[10px] font-bold text-light">
+                            <QrCode size={11} aria-hidden="true" />
+                            STIKER TITIK {activePoint.code} ✓
+                          </span>
+                          <span className="absolute bottom-2 right-2 rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-medium text-deep shadow-sm">
+                            {selectedSample
+                              ? selectedSample.drugName
+                              : pendingScanDraft
+                                ? pendingScanDraft.drugName
+                                : uploadedFileName || 'Foto kamera'}
+                          </span>
+                        </div>
                       </div>
                     )}
 

@@ -15,7 +15,8 @@ import LokasiKotak from './screens/lokasi/LokasiKotak';
 import LokasiSegel from './screens/lokasi/LokasiSegel';
 import LokasiSerah from './screens/lokasi/LokasiSerah';
 
-// Pisahkan bundle Konsol & Portal PBF (memuat Recharts) agar layar mobile cepat terbuka
+// Pisahkan bundle Deteksi Kamera (OCR), Konsol & Portal PBF (Recharts) agar layar awal ringan
+const WargaDeteksi = lazy(() => import('./screens/warga/WargaDeteksi'));
 const KonsolOperator = lazy(() => import('./screens/konsol/KonsolOperator'));
 const PortalPbf = lazy(() => import('./screens/pbf/PortalPbf'));
 
@@ -52,6 +53,7 @@ export default function App() {
 
               {/* 1. Web Warga & Mahasiswa (pintu masuk login opsional / mode cepat) */}
               <Route path="/warga" element={<WargaGuard><WargaBuang /></WargaGuard>} />
+              <Route path="/warga/deteksi" element={<WargaGuard><WargaDeteksi /></WargaGuard>} />
               <Route path="/warga/peta" element={<WargaGuard><WargaPeta /></WargaGuard>} />
               <Route path="/warga/edukasi" element={<WargaGuard><WargaEdukasi /></WargaGuard>} />
               <Route path="/warga/poin" element={<WargaGuard><WargaPoin /></WargaGuard>} />

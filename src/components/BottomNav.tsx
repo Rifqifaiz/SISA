@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { BookOpen, Box, Gift, MapPin, PackageCheck, Scale, Trash2, type LucideIcon } from 'lucide-react';
+import { BookOpen, Box, Gift, MapPin, PackageCheck, Scale, ScanLine, Trash2, type LucideIcon } from 'lucide-react';
 import { cx } from '../lib/format';
 
 interface NavItem {
@@ -10,10 +10,11 @@ interface NavItem {
 }
 
 function BottomNavBar({ items, ariaLabel }: { items: NavItem[]; ariaLabel: string }) {
+  const compact = items.length >= 5;
   return (
     <nav
       aria-label={ariaLabel}
-      className="grid shrink-0 border-t border-line bg-card px-2 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5"
+      className="grid shrink-0 border-t border-line bg-card px-1.5 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5"
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
       {items.map(({ to, label, Icon, end }) => (
@@ -23,7 +24,7 @@ function BottomNavBar({ items, ariaLabel }: { items: NavItem[]; ariaLabel: strin
           end={end}
           className={({ isActive }) =>
             cx(
-              'flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition duration-200',
+              'flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition duration-200',
               isActive ? 'text-mid font-semibold' : 'text-ink-2',
             )
           }
@@ -32,13 +33,14 @@ function BottomNavBar({ items, ariaLabel }: { items: NavItem[]; ariaLabel: strin
             <>
               <span
                 className={cx(
-                  'grid h-8 w-14 place-items-center rounded-full transition duration-200',
+                  'grid h-8 place-items-center rounded-full transition duration-200',
+                  compact ? 'w-11' : 'w-14',
                   isActive && 'bg-tint text-mid',
                 )}
               >
-                <Icon size={20} strokeWidth={2} aria-hidden="true" />
+                <Icon size={19} strokeWidth={2} aria-hidden="true" />
               </span>
-              <span>{label}</span>
+              <span className="truncate">{label}</span>
             </>
           )}
         </NavLink>
@@ -47,13 +49,14 @@ function BottomNavBar({ items, ariaLabel }: { items: NavItem[]; ariaLabel: strin
   );
 }
 
-/** Navigasi bawah Web Warga: Buang | Peta | Edukasi | Poin */
+/** Navigasi bawah Web Warga: Buang | Deteksi | Peta | Edukasi | Poin */
 export function WargaNav() {
   return (
     <BottomNavBar
       ariaLabel="Navigasi Web Warga"
       items={[
         { to: '/warga', label: 'Buang', Icon: Trash2, end: true },
+        { to: '/warga/deteksi', label: 'Deteksi', Icon: ScanLine },
         { to: '/warga/peta', label: 'Peta', Icon: MapPin },
         { to: '/warga/edukasi', label: 'Edukasi', Icon: BookOpen },
         { to: '/warga/poin', label: 'Poin', Icon: Gift },
