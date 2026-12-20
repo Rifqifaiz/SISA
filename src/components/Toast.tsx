@@ -1,18 +1,32 @@
-import { CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useSisa } from '../store/SisaContext';
+import { cx } from '../lib/format';
 
-export function Toast() {
+export function Toast({ fixed = false }: { fixed?: boolean }) {
   const { toast } = useSisa();
   if (!toast) return null;
+
   return (
-    <div className="pointer-events-none absolute inset-x-5 bottom-[92px] z-[60] flex justify-center">
+    <div
+      className={cx(
+        'pointer-events-none z-[70] flex justify-center px-4',
+        fixed ? 'fixed inset-x-0 bottom-5' : 'absolute inset-x-0 bottom-[84px]',
+      )}
+    >
       <div
         key={toast.id}
         role="status"
         aria-live="polite"
-        className="flex animate-toast-in items-center gap-3 rounded-btn bg-deep px-4 py-3 text-body text-white shadow-lift"
+        className={cx(
+          'flex max-w-md animate-toast-in items-center gap-2.5 rounded-btn px-4 py-3 text-small font-medium text-white shadow-lift',
+          toast.tone === 'warn' ? 'bg-warn text-deep' : 'bg-deep text-white',
+        )}
       >
-        <CheckCircle2 size={20} className="shrink-0 text-light" strokeWidth={2} />
+        {toast.tone === 'warn' ? (
+          <AlertTriangle size={18} className="shrink-0 text-deep" aria-hidden="true" />
+        ) : (
+          <CheckCircle2 size={18} className="shrink-0 text-light" aria-hidden="true" />
+        )}
         <span>{toast.message}</span>
       </div>
     </div>

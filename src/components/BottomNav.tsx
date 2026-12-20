@@ -1,18 +1,18 @@
-import { NavLink, useLocation, useParams } from 'react-router-dom';
-import { Bell, Gift, History, Home, LayoutDashboard, Leaf, MapPin, UserRound, type LucideIcon } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
+import { BookOpen, Box, Gift, MapPin, PackageCheck, Scale, Trash2, type LucideIcon } from 'lucide-react';
 import { cx } from '../lib/format';
 
-interface Item {
+interface NavItem {
   to: string;
   label: string;
   Icon: LucideIcon;
   end?: boolean;
 }
 
-function Nav({ items }: { items: Item[] }) {
+function BottomNavBar({ items, ariaLabel }: { items: NavItem[]; ariaLabel: string }) {
   return (
     <nav
-      aria-label="Navigasi utama"
+      aria-label={ariaLabel}
       className="grid shrink-0 border-t border-line bg-card px-2 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5"
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
@@ -23,8 +23,8 @@ function Nav({ items }: { items: Item[] }) {
           end={end}
           className={({ isActive }) =>
             cx(
-              'flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-label transition duration-200',
-              isActive ? 'text-mid' : 'text-ink-2',
+              'flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition duration-200',
+              isActive ? 'text-mid font-semibold' : 'text-ink-2',
             )
           }
         >
@@ -33,10 +33,10 @@ function Nav({ items }: { items: Item[] }) {
               <span
                 className={cx(
                   'grid h-8 w-14 place-items-center rounded-full transition duration-200',
-                  isActive && 'bg-tint',
+                  isActive && 'bg-tint text-mid',
                 )}
               >
-                <Icon size={22} strokeWidth={2} />
+                <Icon size={20} strokeWidth={2} aria-hidden="true" />
               </span>
               <span>{label}</span>
             </>
@@ -47,30 +47,30 @@ function Nav({ items }: { items: Item[] }) {
   );
 }
 
-export function ApotekerNav() {
+/** Navigasi bawah Web Warga: Buang | Peta | Edukasi | Poin */
+export function WargaNav() {
   return (
-    <Nav
+    <BottomNavBar
+      ariaLabel="Navigasi Web Warga"
       items={[
-        { to: '/apoteker', label: 'Beranda', Icon: Home, end: true },
-        { to: '/apoteker/riwayat', label: 'Riwayat', Icon: History },
-        { to: '/apoteker/dasbor', label: 'Dasbor', Icon: LayoutDashboard },
-        { to: '/apoteker/profil', label: 'Profil', Icon: UserRound },
+        { to: '/warga', label: 'Buang', Icon: Trash2, end: true },
+        { to: '/warga/peta', label: 'Peta', Icon: MapPin },
+        { to: '/warga/edukasi', label: 'Edukasi', Icon: BookOpen },
+        { to: '/warga/poin', label: 'Poin', Icon: Gift },
       ]}
     />
   );
 }
 
-export function WargaNav() {
-  const { kode = 'SISA-CONTOH' } = useParams();
-  const { search } = useLocation();
-  const base = `/warga/${kode}`;
+/** Navigasi bawah Aplikasi Lokasi: Kotak | Segel | Serah */
+export function LokasiNav() {
   return (
-    <Nav
+    <BottomNavBar
+      ariaLabel="Navigasi Aplikasi Lokasi"
       items={[
-        { to: `${base}${search}`, label: 'Pengingat', Icon: Bell, end: true },
-        { to: `${base}/kembalikan${search}`, label: 'Kembalikan', Icon: MapPin },
-        { to: `${base}/edukasi${search}`, label: 'Edukasi', Icon: Leaf },
-        { to: `${base}/poin${search}`, label: 'Poin', Icon: Gift },
+        { to: '/lokasi', label: 'Kotak', Icon: Box, end: true },
+        { to: '/lokasi/segel', label: 'Segel', Icon: Scale },
+        { to: '/lokasi/serah', label: 'Serah', Icon: PackageCheck },
       ]}
     />
   );

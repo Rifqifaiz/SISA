@@ -1,4 +1,10 @@
-import type { WargaPlan } from '../screens/warga/shared';
+export interface StandaloneReminderInput {
+  drugName: string;
+  /** Format HH:MM, mis. "07:00" */
+  firstDoseTime: string;
+  freqPerDay: 1 | 2 | 3;
+  days: number;
+}
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -6,41 +12,47 @@ function formatIcsLocal(d: Date): string {
   return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
 }
 
-function parseClock(label: string): { hour: number; minute: number } {
-  const [hRaw, mRaw] = label.split('.');
-  const h = Number(hRaw);
-  const m = Number(mRaw || '0');
-  if (h >= 24) return { hour: 23, minute: 50 };
-  return { hour: Number.isFinite(h) ? h : 8, minute: Number.isFinite(m) ? m : 0 };
+function escapeIcsText(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
 /**
- * Menghasilkan dan mengunduh berkas jadwal kalender (.ics) lengkap dengan alarm (VALARM)
- * untuk seluruh dosis terapi obat warga tanpa akun/login.
+ * Membuat & mengunduh berkas kalender (.ics) pengingat minum obat mandiri di sisi klien.
+ * Tidak membutuhkan login atau penyimpanan data pribadi.
  */
-export function downloadDoseCalendarIcs(plan: WargaPlan, times: string[]): void {
-  const stamp = formatIcsLocal(new Date()) + 'Z';
-  const baseDate = new Date(plan.start.getFullYear(), plan.start.getMonth(), plan.start.getDate());
-  const events: string[] = [];
+export function downloadStandaloneReminderIcs(input: StandaloneReminderInput): void {
+  const cleanName = input.drugName.trim() || 'Obat Anda';
+  const [hStr, mStr] = input.firstDoseTime.split(':');
+  const baseHour = Math.min(23, Math.max(0, Number(hStr) || 7));
+  const baseMin = Math.min(59, Math.max(0, Number(mStr) || 0));
+  const days = Math.min(30, Math.max(1, Math.round(input.days) || 5));
+  const stepHours = input.freqPerDay === 3 ? 8 : input.freqPerDay === 2 ? 12 : 24;
 
-  for (let d = 0; d < plan.days; d++) {
-    times.forEach((timeLabel, s) => {
-      const { hour, minute } = parseClock(timeLabel);
-      const startDt = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + d, hour, minute, 0);
-      const endDt = new Date(startDt.getTime() + 15 * 60 * 1000);
-      const doseNum = d * plan.freq + s + 1;
-      const summary = `Minum Obat: ${plan.product.name} (${plan.product.active} ${plan.product.strength})`;
-      const desc = `Dosis ${doseNum}/${plan.total} (Hari ke-${d + 1} dari ${plan.days}) · Kode ${plan.code}. Habiskan sesuai jadwal meski sudah membaik. Bila ada sisa obat, kembalikan ke drop box apotek mitra SISA.`;
+  const now = new Date();
+  const stamp = `${formatIcsLocal(now)}Z`;
+  const startBase = new Date(now.getFullYear(), now.getMonth(), now.getDate(), baseHour, baseMin, 0);
+  const events: string[] = [];
+  const totalDoses = days * input.freqPerDay;
+
+  for (let d = 0; d < days; d++) {
+    for (let s = 0; s < input.freqPerDay; s++) {
+      const dtStart = new Date(startBase.getTime() + (d * 24 + s * stepHours) * 3600 * 1000);
+      const dtEnd = new Date(dtStart.getTime() + 15 * 60 * 1000);
+      const doseNum = d * input.freqPerDay + s + 1;
+      const summary = escapeIcsText(`Pengingat Minum Obat: ${cleanName}`);
+      const description = escapeIcsText(
+        `Dosis ${doseNum}/${totalDoses} (Hari ${d + 1} dari ${days}). Habiskan antibiotik sesuai anjuran dokter/apoteker. Jika masih ada obat sisa atau kedaluwarsa, setor ke dropbox SISA terdekat.`,
+      );
 
       events.push(
         [
           'BEGIN:VEVENT',
-          `UID:${plan.code}-d${d + 1}-s${s + 1}@sisa.ecofest`,
+          `UID:sisa-reminder-${Date.now()}-d${d + 1}-s${s + 1}@sisa.id`,
           `DTSTAMP:${stamp}`,
-          `DTSTART:${formatIcsLocal(startDt)}`,
-          `DTEND:${formatIcsLocal(endDt)}`,
+          `DTSTART:${formatIcsLocal(dtStart)}`,
+          `DTEND:${formatIcsLocal(dtEnd)}`,
           `SUMMARY:${summary}`,
-          `DESCRIPTION:${desc}`,
+          `DESCRIPTION:${description}`,
           'BEGIN:VALARM',
           'TRIGGER:PT0M',
           'ACTION:DISPLAY',
@@ -49,26 +61,27 @@ export function downloadDoseCalendarIcs(plan: WargaPlan, times: string[]): void 
           'END:VEVENT',
         ].join('\r\n'),
       );
-    });
+    }
   }
 
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//SISA//Pengingat Obat Warga//ID',
+    'PRODID:-//SISA//Pengingat Mandiri Warga//ID',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     ...events,
     'END:VCALENDAR',
   ].join('\r\n');
 
+  const safeSlug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'obat';
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `pengingat-obat-${plan.code.toLowerCase()}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `pengingat-sisa-${safeSlug}.ics`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

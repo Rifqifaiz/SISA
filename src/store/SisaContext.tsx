@@ -9,559 +9,655 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { OWN_PHARMACY } from '../data/pharmacies';
-import { generateSeed, makeCode } from '../data/seed';
-import type { CegahEntry, Entry, Pillar, PointToken, RedeemedVoucher } from '../types';
+import { DROPBOX_POINTS } from '../data/dropboxPoints';
+import {
+  B3_COST_PER_KG,
+  INITIAL_CLAIMS,
+  INITIAL_CLUSTERS,
+  INITIAL_LIVING_LAB_AUDITS,
+  INITIAL_POINT_FILLS,
+  INITIAL_SEALED_BAGS,
+  getReconcileStatus,
+} from '../data/seedData';
+import type {
+  Compartment,
+  DisposalReason,
+  LivingLabAudit,
+  MilkRunCluster,
+  PointClaim,
+  RedeemedVoucher,
+  RiskLevel,
+  SealedBag,
+  VoucherCatalogItem,
+  WargaAccount,
+} from '../types';
 
-const STORAGE_KEY = 'sisa-demo-v1';
+const STORAGE_KEY = 'sisa-catalyst-2027-v1';
 
-export interface PointHistoryItem {
-  id: string;
-  date: string;
-  label: string;
-  delta: number;
-  code?: string;
+interface ScannedDropbox {
+  code: string;
+  name: string;
+  kecamatan: string;
 }
 
 interface PersistedState {
-  version: 1;
-  /** ID kartu poin anonim lokal perangkat warga */
-  memberId: string;
-  /** Hanya entri buatan pengguna yang disimpan; data simulasi dibangkitkan ulang (deterministik) relatif ke hari ini. */
-  userEntries: Entry[];
-  /** Tanda dosis warga per kode QR */
-  doses: Record<string, boolean[]>;
-  /** Token poin yang diterbitkan dari PILAH / OLAH / Apoteker */
-  issuedTokens: PointToken[];
-  /** Daftar kode token/misi yang sudah diklaim warga */
-  claimedCodes: string[];
-  /** Riwayat klaim poin warga */
-  claimedHistory: PointToken[];
-  /** Tiket klaim hadiah / voucher yang sudah ditukar warga */
-  vouchers: RedeemedVoucher[];
+  version: 2;
+  /** Akun simulasi opsional di Web Warga */
+  wargaAccount: WargaAccount | null;
+  /** Titik dropbox aktif yang dipindai di Web Warga */
+  scannedDropbox: ScannedDropbox | null;
+  /** Klaim foto Mode Berpoin (antrean + riwayat lintas Warga & Konsol) */
+  claims: PointClaim[];
+  /** Voucher mitra yang sudah ditukar warga */
+  redeemedVouchers: RedeemedVoucher[];
+  /** Titik lokasi yang sedang dipilih di Aplikasi Lokasi */
+  activeLocationCode: string;
+  /** Persentase isi kompartemen A/B/C per titik dropbox */
+  pointFills: Record<string, Record<Compartment, number>>;
+  /** Daftar kantong bersegel lintas Aplikasi Lokasi -> Konsol -> Portal PBF */
+  sealedBags: SealedBag[];
+  /** Klaster rute jemput dinamis (milk-run) B3 */
+  clusters: MilkRunCluster[];
+  /** Hasil audit sortir sampel fisik khusus fase living lab kampus */
+  livingLabAudits: LivingLabAudit[];
 }
 
-const INITIAL_CLAIMED: PointToken[] = [
-  {
-    code: 'POIN-AWAL1',
-    points: 15,
-    label: 'Kembalikan obat sisa ke drop box Apotek Sehat Margonda',
-    pillar: 'PILAH',
-    date: new Date(Date.now() - 3 * 86400000).toISOString(),
-  },
-  {
-    code: 'POIN-AWAL2',
-    points: 10,
-    label: 'Setor blister kosong bersih ke Bank Sampah Mitra Depok',
-    pillar: 'OLAH',
-    date: new Date(Date.now() - 2 * 86400000).toISOString(),
-  },
-];
-
-const INITIAL_READY_TO_CLAIM: PointToken[] = [
-  {
-    code: 'POIN-PB7K2',
-    points: 15,
-    label: 'Struk Drop Box Apotek Sehat Margonda (pengembalian obat sisa)',
-    pillar: 'PILAH',
-    date: new Date(Date.now() - 3600 * 1000).toISOString(),
-  },
-];
-
-function createEmptyState(): PersistedState {
+function createInitialState(): PersistedState {
   return {
-    version: 1,
-    memberId: makeCode().replace('SISA-', 'WRG-'),
-    userEntries: [],
-    doses: {},
-    issuedTokens: INITIAL_READY_TO_CLAIM,
-    claimedCodes: INITIAL_CLAIMED.map((c) => c.code),
-    claimedHistory: INITIAL_CLAIMED,
-    vouchers: [],
+    version: 2,
+    wargaAccount: null,
+    scannedDropbox: null,
+    claims: INITIAL_CLAIMS,
+    redeemedVouchers: [],
+    activeLocationCode: '#00412',
+    pointFills: INITIAL_POINT_FILLS,
+    sealedBags: INITIAL_SEALED_BAGS,
+    clusters: INITIAL_CLUSTERS,
+    livingLabAudits: INITIAL_LIVING_LAB_AUDITS,
   };
 }
 
-function makeShortToken(prefix: string): string {
-  return makeCode().replace('SISA-', `${prefix}-`);
-}
-
-export function tokenForEntry(entry: Entry): PointToken | null {
-  if (entry.pillar === 'PILAH') {
-    const suffix = entry.id.replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase().padStart(4, 'K');
-    const extra = entry.risk === 'Tinggi' ? 5 : 0;
-    return {
-      code: `POIN-P${suffix}`,
-      points: 15 + extra,
-      label: `Drop box obat sisa: ${entry.name}${extra ? ' (prioritas risiko tinggi)' : ''}`,
-      pillar: 'PILAH',
-      date: entry.date,
-      entryId: entry.id,
-    };
+function loadState(): PersistedState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    if (parsed && parsed.version === 2 && Array.isArray(parsed.claims) && Array.isArray(parsed.sealedBags)) {
+      return {
+        ...createInitialState(),
+        ...parsed,
+        pointFills: { ...INITIAL_POINT_FILLS, ...(parsed.pointFills ?? {}) },
+      };
+    }
+  } catch {
+    /* abaikan penyimpanan rusak */
   }
-  if (entry.pillar === 'OLAH') {
-    const suffix = entry.id.replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase().padStart(4, 'B');
-    const bonus = Math.min(15, Math.floor(entry.weightKg / 0.2) * 5);
-    return {
-      code: `POIN-O${suffix}`,
-      points: 10 + bonus,
-      label: `Setor blister kosong (${entry.weightKg} kg) ke jalur OLAH`,
-      pillar: 'OLAH',
-      date: entry.date,
-      entryId: entry.id,
-    };
-  }
-  return null;
+  return createInitialState();
 }
 
 type Action =
-  | { type: 'add'; entry: Entry }
+  | { type: 'hydrate'; state: PersistedState }
   | { type: 'reset' }
-  | { type: 'dose'; code: string; index: number; total: number }
-  | { type: 'issue_token'; token: PointToken }
-  | { type: 'claim_token'; token: PointToken }
+  | { type: 'login_warga'; account: WargaAccount }
+  | { type: 'logout_warga' }
+  | { type: 'scan_dropbox'; dropbox: ScannedDropbox }
+  | { type: 'submit_claim'; claim: PointClaim }
+  | { type: 'approve_claim'; id: string }
+  | { type: 'reject_claim'; id: string; reason: string }
   | { type: 'redeem_voucher'; voucher: RedeemedVoucher }
-  | { type: 'verify_voucher'; codeOrId: string; verifier: string }
-  | { type: 'toggle_voucher_used'; id: string };
+  | { type: 'set_location'; code: string }
+  | { type: 'mark_full'; code: string; compartment: Compartment }
+  | { type: 'add_sealed_bag'; bag: SealedBag }
+  | { type: 'handover_bag'; id: string; signatureDataUrl: string }
+  | { type: 'schedule_cluster'; clusterId: string; manifestCode: string }
+  | { type: 'record_reweigh'; bagId: string; reweighKg: number }
+  | { type: 'add_audit'; audit: LivingLabAudit };
 
 function reducer(state: PersistedState, action: Action): PersistedState {
   switch (action.type) {
-    case 'add': {
-      const withUser = { ...action.entry, isUser: true };
-      const tok = tokenForEntry(withUser);
-      return {
-        ...state,
-        userEntries: [withUser, ...state.userEntries],
-        issuedTokens: tok ? [tok, ...state.issuedTokens] : state.issuedTokens,
-      };
-    }
+    case 'hydrate':
+      return action.state;
     case 'reset':
-      return createEmptyState();
-    case 'dose': {
-      const cur = state.doses[action.code] ?? [];
-      const next = Array.from({ length: action.total }, (_, i) => Boolean(cur[i]));
-      next[action.index] = !next[action.index];
-      return { ...state, doses: { ...state.doses, [action.code]: next } };
-    }
-    case 'issue_token':
+      return createInitialState();
+    case 'login_warga':
+      return { ...state, wargaAccount: action.account };
+    case 'logout_warga':
+      return { ...state, wargaAccount: null };
+    case 'scan_dropbox':
+      return { ...state, scannedDropbox: action.dropbox };
+    case 'submit_claim':
+      return { ...state, claims: [action.claim, ...state.claims] };
+    case 'approve_claim':
       return {
         ...state,
-        issuedTokens: [action.token, ...state.issuedTokens],
-      };
-    case 'claim_token': {
-      const norm = action.token.code.toUpperCase();
-      if (state.claimedCodes.includes(norm)) return state;
-      const cleanTok = { ...action.token, code: norm, date: new Date().toISOString() };
-      return {
-        ...state,
-        claimedCodes: [norm, ...state.claimedCodes],
-        claimedHistory: [cleanTok, ...state.claimedHistory],
-      };
-    }
-    case 'redeem_voucher':
-      return {
-        ...state,
-        vouchers: [action.voucher, ...state.vouchers],
-      };
-    case 'verify_voucher': {
-      const q = action.codeOrId.trim().toUpperCase();
-      const nowIso = new Date().toISOString();
-      return {
-        ...state,
-        vouchers: state.vouchers.map((v) =>
-          v.id === action.codeOrId || v.code.toUpperCase() === q
-            ? { ...v, used: true, verifiedBy: action.verifier, verifiedAt: nowIso }
-            : v,
-        ),
-      };
-    }
-    case 'toggle_voucher_used':
-      return {
-        ...state,
-        vouchers: state.vouchers.map((v) =>
-          v.id === action.id
+        claims: state.claims.map((c) =>
+          c.id === action.id
             ? {
-                ...v,
-                used: !v.used,
-                verifiedBy: !v.used ? OWN_PHARMACY.pharmacistShort : undefined,
-                verifiedAt: !v.used ? new Date().toISOString() : undefined,
+                ...c,
+                status: 'disetujui',
+                pointsAwarded: 20,
+                rejectionReason: undefined,
+                reviewedAt: new Date().toISOString(),
               }
-            : v,
+            : c,
         ),
       };
+    case 'reject_claim':
+      return {
+        ...state,
+        claims: state.claims.map((c) =>
+          c.id === action.id
+            ? {
+                ...c,
+                status: 'ditolak',
+                pointsAwarded: 0,
+                rejectionReason: action.reason,
+                reviewedAt: new Date().toISOString(),
+              }
+            : c,
+        ),
+      };
+    case 'redeem_voucher':
+      return { ...state, redeemedVouchers: [action.voucher, ...state.redeemedVouchers] };
+    case 'set_location':
+      return { ...state, activeLocationCode: action.code };
+    case 'mark_full': {
+      const current = state.pointFills[action.code] ?? { A: 50, B: 50, C: 50 };
+      return {
+        ...state,
+        pointFills: {
+          ...state.pointFills,
+          [action.code]: { ...current, [action.compartment]: 100 },
+        },
+      };
+    }
+    case 'add_sealed_bag': {
+      const current = state.pointFills[action.bag.pointCode] ?? { A: 50, B: 50, C: 50 };
+      return {
+        ...state,
+        sealedBags: [action.bag, ...state.sealedBags],
+        pointFills: {
+          ...state.pointFills,
+          [action.bag.pointCode]: { ...current, [action.bag.compartment]: 0 },
+        },
+      };
+    }
+    case 'handover_bag':
+      return {
+        ...state,
+        sealedBags: state.sealedBags.map((b) =>
+          b.id === action.id
+            ? {
+                ...b,
+                stage: 'dijemput',
+                handoverAt: new Date().toISOString(),
+                signatureDataUrl: action.signatureDataUrl,
+                manifestCode: b.manifestCode ?? 'MNF-2027-Q1-04',
+              }
+            : b,
+        ),
+      };
+    case 'schedule_cluster': {
+      const nowIso = new Date().toISOString();
+      const targetCluster = state.clusters.find((c) => c.id === action.clusterId);
+      return {
+        ...state,
+        clusters: state.clusters.map((c) =>
+          c.id === action.clusterId
+            ? { ...c, status: 'terjadwal', scheduledDate: nowIso, manifestCode: action.manifestCode }
+            : c,
+        ),
+        sealedBags: targetCluster
+          ? state.sealedBags.map((b) =>
+              b.cluster === targetCluster.name && !b.manifestCode ? { ...b, manifestCode: action.manifestCode } : b,
+            )
+          : state.sealedBags,
+      };
+    }
+    case 'record_reweigh':
+      return {
+        ...state,
+        sealedBags: state.sealedBags.map((b) => {
+          if (b.id !== action.bagId) return b;
+          const cleanSeal = b.sealNumber.replace('#', '');
+          const prefix = b.compartment === 'C' ? 'BA-DU/2027/Q1' : 'BAP-B3/2027/Q1';
+          return {
+            ...b,
+            reweighKg: action.reweighKg,
+            stage: 'selesai',
+            manifestCode: b.manifestCode ?? 'MNF-2027-Q1-04',
+            destructionCertNo: b.destructionCertNo ?? `${prefix}/${cleanSeal}`,
+          };
+        }),
+      };
+    case 'add_audit':
+      return { ...state, livingLabAudits: [...state.livingLabAudits, action.audit] };
     default:
       return state;
   }
 }
 
-function load(): PersistedState {
-  const fallback = createEmptyState();
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    if (parsed && parsed.version === 1 && Array.isArray(parsed.userEntries)) {
-      const existingIssued = parsed.issuedTokens ?? [];
-      const hasInitialDemo =
-        existingIssued.some((t) => t.code === 'POIN-PB7K2') ||
-        (parsed.claimedCodes ?? []).includes('POIN-PB7K2');
-      return {
-        version: 1,
-        memberId: parsed.memberId ?? fallback.memberId,
-        userEntries: parsed.userEntries,
-        doses: parsed.doses ?? {},
-        issuedTokens: hasInitialDemo ? existingIssued : [...INITIAL_READY_TO_CLAIM, ...existingIssued],
-        claimedCodes: parsed.claimedCodes ?? fallback.claimedCodes,
-        claimedHistory: parsed.claimedHistory ?? fallback.claimedHistory,
-        vouchers: (parsed.vouchers ?? []).map((v) => ({
-          ...v,
-          category: v.category ?? 'Layanan Farmasi',
-        })),
-      };
-    }
-  } catch {
-    /* abaikan data rusak */
-  }
-  return fallback;
+export interface SubmitClaimPayload {
+  pointCode: string;
+  pointName: string;
+  kecamatan: string;
+  compartment: Compartment;
+  reason?: DisposalReason;
+  photoUrl: string;
+  photoLabel: string;
+  aiDetectedDrug: string;
+  aiActiveIngredient: string;
+  atcCode: string;
+  riskLevel: RiskLevel;
+  recommendedCompartment: Compartment;
+  pointCodeVisible: boolean;
 }
 
 interface ToastState {
   id: number;
   message: string;
+  tone?: 'ok' | 'warn';
 }
 
 interface SisaContextValue {
-  memberId: string;
-  entries: Entry[];
-  userEntries: Entry[];
-  addEntry: (e: Entry) => void;
-  reset: () => void;
-  doses: Record<string, boolean[]>;
-  toggleDose: (code: string, index: number, total: number) => void;
+  wargaAccount: WargaAccount | null;
+  scannedDropbox: ScannedDropbox | null;
+  claims: PointClaim[];
+  redeemedVouchers: RedeemedVoucher[];
+  activeLocationCode: string;
+  pointFills: Record<string, Record<Compartment, number>>;
+  sealedBags: SealedBag[];
+  clusters: MilkRunCluster[];
+  livingLabAudits: LivingLabAudit[];
   toast: ToastState | null;
-  showToast: (message: string) => void;
-  findCegah: (code: string) => CegahEntry | undefined;
-  latestCegah: CegahEntry | undefined;
-  // Poin & Sistem Klaim SISA
-  pointsBalance: number;
-  totalEarnedPoints: number;
-  issuedTokens: PointToken[];
-  unclaimedTokens: PointToken[];
-  claimedCodes: string[];
-  pointHistory: PointHistoryItem[];
-  vouchers: RedeemedVoucher[];
-  isCodeClaimed: (code: string) => boolean;
-  issueManualPointToken: (opts: { pillar: Pillar; points: number; label: string }) => PointToken;
-  claimPointToken: (token: PointToken) => boolean;
-  claimByCodeString: (rawCode: string) => { ok: boolean; message: string; points?: number };
-  redeemReward: (reward: {
-    id: string;
-    title: string;
-    category: RedeemedVoucher['category'];
-    partner: string;
-    cost: number;
-  }) => RedeemedVoucher | null;
-  verifyVoucherClaim: (rawCodeOrPayload: string, verifier?: string) => { ok: boolean; message: string; voucher?: RedeemedVoucher };
-  toggleVoucherUsed: (id: string) => void;
+  showToast: (message: string, tone?: 'ok' | 'warn') => void;
+  resetDemo: () => void;
+  // Warga actions & selectors
+  loginWarga: (name: string, email: string) => void;
+  logoutWarga: () => void;
+  scanDropboxPoint: (point?: ScannedDropbox) => void;
+  getWeeklyClaimsForEmail: (email: string) => PointClaim[];
+  wargaPointsBalance: number;
+  submitPointClaim: (payload: SubmitClaimPayload) => { ok: boolean; message: string; claim?: PointClaim };
+  redeemPartnerVoucher: (item: VoucherCatalogItem) => { ok: boolean; message: string; voucher?: RedeemedVoucher };
+  // Lokasi actions
+  setActiveLocationCode: (code: string) => void;
+  markCompartmentFull: (code: string, compartment: Compartment) => void;
+  suggestNextSealNumber: (code: string, compartment: Compartment) => string;
+  createSealedBag: (input: {
+    pointCode: string;
+    compartment: Compartment;
+    sealNumber: string;
+    weightKg: number;
+    durationSeconds: number;
+  }) => SealedBag;
+  confirmBagHandover: (bagId: string, signatureDataUrl: string) => void;
+  // Konsol actions
+  approveClaim: (claimId: string) => void;
+  rejectClaim: (claimId: string, reason: string) => void;
+  scheduleClusterPickup: (clusterId: string) => void;
+  recordBagReweigh: (bagId: string, reweighKg: number) => void;
+  addLivingLabAudit: (input: { pointName: string; correctItems: number; wrongItems: number; notes?: string }) => void;
+  // Shared aggregates for Konsol & Portal PBF
+  compartmentKg: { A: number; B: number; C: number; total: number };
+  secondarySavingsRp: number;
+  reconcileStats: { matched: number; mismatched: number; pending: number; matchRatePct: number };
 }
 
 const SisaContext = createContext<SisaContextValue | null>(null);
 
 export function SisaProvider({ children }: { children: ReactNode }) {
-  const seed = useMemo(() => generateSeed(new Date()), []);
-  const [state, dispatch] = useReducer(reducer, undefined, load);
+  const [state, dispatch] = useReducer(reducer, undefined, loadState);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      /* penyimpanan penuh / mode privat */
+      /* abaikan bila kuota penuh */
     }
   }, [state]);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const entries = useMemo(
-    () => [...state.userEntries, ...seed].sort((a, b) => b.date.localeCompare(a.date)),
-    [state.userEntries, seed],
-  );
-
-  const showToast = useCallback((message: string) => {
-    window.clearTimeout(timer.current);
-    setToast({ id: Date.now(), message });
-    timer.current = window.setTimeout(() => setToast(null), 2600);
+  // Sinkronisasi otomatis lintas tab peramban yang sama
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          const next = JSON.parse(e.newValue) as PersistedState;
+          if (next && next.version === 2) {
+            dispatch({ type: 'hydrate', state: next });
+          }
+        } catch {
+          /* abaikan */
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const addEntry = useCallback((entry: Entry) => dispatch({ type: 'add', entry }), []);
-  const reset = useCallback(() => dispatch({ type: 'reset' }), []);
-  const toggleDose = useCallback(
-    (code: string, index: number, total: number) => dispatch({ type: 'dose', code: code.toUpperCase(), index, total }),
-    [],
-  );
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  const findCegah = useCallback(
-    (code: string) =>
-      entries.find((e): e is CegahEntry => e.pillar === 'CEGAH' && e.code.toUpperCase() === code.toUpperCase()),
-    [entries],
-  );
+  const showToast = useCallback((message: string, tone: 'ok' | 'warn' = 'ok') => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ id: Date.now(), message, tone });
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
 
-  const latestCegah = useMemo(
-    () => entries.find((e): e is CegahEntry => e.pillar === 'CEGAH'),
-    [entries],
-  );
+  const resetDemo = useCallback(() => {
+    dispatch({ type: 'reset' });
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* abaikan */
+    }
+  }, []);
 
-  const isCodeClaimed = useCallback(
-    (code: string) => state.claimedCodes.includes(code.trim().toUpperCase()),
-    [state.claimedCodes],
-  );
+  const loginWarga = useCallback((name: string, email: string) => {
+    dispatch({
+      type: 'login_warga',
+      account: {
+        name: name.trim() || 'Rani Maharani (Simulasi)',
+        email: email.trim().toLowerCase() || 'rani.ui@contoh.id',
+        loggedInAt: new Date().toISOString(),
+      },
+    });
+  }, []);
 
-  const unclaimedTokens = useMemo(
-    () => state.issuedTokens.filter((t) => !state.claimedCodes.includes(t.code.toUpperCase())),
-    [state.issuedTokens, state.claimedCodes],
-  );
+  const logoutWarga = useCallback(() => dispatch({ type: 'logout_warga' }), []);
 
-  const totalEarnedPoints = useMemo(
-    () => state.claimedHistory.reduce((sum, item) => sum + item.points, 0),
-    [state.claimedHistory],
-  );
+  const scanDropboxPoint = useCallback((point?: ScannedDropbox) => {
+    dispatch({
+      type: 'scan_dropbox',
+      dropbox: point ?? { code: '#00412', name: 'Klinik Kampus UI', kecamatan: 'Beji' },
+    });
+  }, []);
 
-  const totalSpentPoints = useMemo(
-    () => state.vouchers.reduce((sum, v) => sum + v.cost, 0),
-    [state.vouchers],
-  );
-
-  const pointsBalance = Math.max(0, totalEarnedPoints - totalSpentPoints);
-
-  const pointHistory = useMemo<PointHistoryItem[]>(() => {
-    const earned: PointHistoryItem[] = state.claimedHistory.map((c) => ({
-      id: `earn-${c.code}`,
-      date: c.date,
-      label: c.label,
-      delta: c.points,
-      code: c.code,
-    }));
-    const spent: PointHistoryItem[] = state.vouchers.map((v) => ({
-      id: `spend-${v.id}`,
-      date: v.date,
-      label: `Klaim hadiah: ${v.title}`,
-      delta: -v.cost,
-      code: v.code,
-    }));
-    return [...earned, ...spent].sort((a, b) => b.date.localeCompare(a.date));
-  }, [state.claimedHistory, state.vouchers]);
-
-  const issueManualPointToken = useCallback(
-    (opts: { pillar: Pillar; points: number; label: string }): PointToken => {
-      const prefix = opts.pillar === 'OLAH' ? 'POIN-O' : opts.pillar === 'CEGAH' ? 'POIN-C' : 'POIN-P';
-      const code = makeCode().replace('SISA-', prefix);
-      const token: PointToken = {
-        code,
-        points: opts.points,
-        label: opts.label,
-        pillar: opts.pillar,
-        date: new Date().toISOString(),
-      };
-      dispatch({ type: 'issue_token', token });
-      return token;
+  const getWeeklyClaimsForEmail = useCallback(
+    (email: string) => {
+      const norm = email.trim().toLowerCase();
+      const cutoff = Date.now() - 7 * 86400000;
+      return state.claims.filter(
+        (c) =>
+          c.accountEmail.toLowerCase() === norm &&
+          c.status !== 'ditolak' &&
+          new Date(c.submittedAt).getTime() >= cutoff,
+      );
     },
-    [],
+    [state.claims],
   );
 
-  const claimPointToken = useCallback(
-    (token: PointToken): boolean => {
-      const norm = token.code.trim().toUpperCase();
-      if (state.claimedCodes.includes(norm)) return false;
-      dispatch({ type: 'claim_token', token: { ...token, code: norm } });
-      return true;
-    },
-    [state.claimedCodes],
-  );
+  const wargaPointsBalance = useMemo(() => {
+    if (!state.wargaAccount) return 0;
+    const norm = state.wargaAccount.email.toLowerCase();
+    const earned = state.claims
+      .filter((c) => c.accountEmail.toLowerCase() === norm && c.status === 'disetujui')
+      .reduce((sum, c) => sum + c.pointsAwarded, 0);
+    const spent = state.redeemedVouchers
+      .filter((v) => v.accountEmail.toLowerCase() === norm)
+      .reduce((sum, v) => sum + v.cost, 0);
+    return Math.max(0, earned - spent);
+  }, [state.claims, state.redeemedVouchers, state.wargaAccount]);
 
-  const claimByCodeString = useCallback(
-    (rawInput: string): { ok: boolean; message: string; points?: number } => {
-      const cleaned = rawInput.trim();
-      if (!cleaned) return { ok: false, message: 'Masukkan atau pindai kode klaim terlebih dahulu.' };
-
-      let extractedCode = cleaned.toUpperCase();
-      let urlPoints: number | null = null;
-      let urlPillar: Pillar = 'PILAH';
-      const urlCodeMatch = cleaned.match(/(POIN-[A-Z0-9-]{4,14})/i);
-      if (urlCodeMatch) {
-        extractedCode = urlCodeMatch[1].toUpperCase();
-        const ptsMatch = cleaned.match(/[?&]pts=(\d+)/i);
-        if (ptsMatch) urlPoints = Math.min(60, Math.max(5, Number(ptsMatch[1])));
-        if (/pillar=OLAH|POIN-O/i.test(cleaned)) urlPillar = 'OLAH';
-        else if (/pillar=CEGAH|POIN-C/i.test(cleaned)) urlPillar = 'CEGAH';
+  const submitPointClaim = useCallback(
+    (payload: SubmitClaimPayload): { ok: boolean; message: string; claim?: PointClaim } => {
+      if (!state.wargaAccount) {
+        return { ok: false, message: 'Silakan login terlebih dahulu untuk menggunakan Mode Berpoin.' };
       }
-
-      if (state.claimedCodes.includes(extractedCode)) {
-        return { ok: false, message: `Kode ${extractedCode} sudah pernah diklaim sebelumnya.` };
-      }
-
-      const found = state.issuedTokens.find((t) => t.code.toUpperCase() === extractedCode);
-      if (found) {
-        dispatch({ type: 'claim_token', token: found });
-        return { ok: true, message: `Klaim berhasil! +${found.points} Poin SISA masuk ke saldo.`, points: found.points };
-      }
-
-      if (/^POIN-[POC][A-Z0-9]{3,10}$/.test(extractedCode)) {
-        const isOlah = extractedCode.startsWith('POIN-O') || urlPillar === 'OLAH';
-        const isCegah = extractedCode.startsWith('POIN-C') || urlPillar === 'CEGAH';
-        const pts = urlPoints ?? (isCegah ? 20 : isOlah ? 10 : 15);
-        const tok: PointToken = {
-          code: extractedCode,
-          points: pts,
-          label: isCegah
-            ? 'Apresiasi kepatuhan terapi obat dari apotek mitra'
-            : isOlah
-              ? 'Setor blister kosong di apotek / bank sampah mitra'
-              : 'Kembalikan obat sisa ke drop box apotek mitra',
-          pillar: isCegah ? 'CEGAH' : isOlah ? 'OLAH' : 'PILAH',
-          date: new Date().toISOString(),
+      const weekly = getWeeklyClaimsForEmail(state.wargaAccount.email);
+      if (weekly.length >= 1) {
+        return {
+          ok: false,
+          message:
+            'Klaim ditolak otomatis (anti-fraud): maksimal 1 klaim per minggu per akun sudah tercapai. Anda tetap bisa membuang obat lewat Mode Cepat tanpa login.',
         };
-        dispatch({ type: 'claim_token', token: tok });
-        return { ok: true, message: `Klaim berhasil! +${pts} Poin SISA masuk ke saldo.`, points: pts };
       }
-
-      const cegah = entries.find((e): e is CegahEntry => e.pillar === 'CEGAH' && e.code.toUpperCase() === extractedCode);
-      if (cegah) {
-        const terapiCode = `TERAPI-${cegah.code.toUpperCase()}`;
-        if (state.claimedCodes.includes(terapiCode)) {
-          return { ok: false, message: `Poin ketuntasan ${cegah.code} sudah diklaim.` };
-        }
-        const total = cegah.freq * cegah.days;
-        const taken = (state.doses[cegah.code.toUpperCase()] ?? []).filter(Boolean).length;
-        if (taken < total) {
-          return {
-            ok: false,
-            message: `Tuntaskan seluruh jadwal dosis (${taken}/${total}) di menu Pengingat untuk klaim +20 poin.`,
-          };
-        }
-        const tok: PointToken = {
-          code: terapiCode,
-          points: 20,
-          label: `Tuntas jadwal terapi obat (${cegah.code})`,
-          pillar: 'CEGAH',
-          date: new Date().toISOString(),
-        };
-        dispatch({ type: 'claim_token', token: tok });
-        return { ok: true, message: 'Klaim berhasil! +20 Poin ketuntasan terapi masuk ke saldo.', points: 20 };
-      }
-
-      return { ok: false, message: 'Kode klaim tidak dikenali. Gunakan kode POIN-… dari struk/QR apotek mitra.' };
-    },
-    [entries, state.claimedCodes, state.doses, state.issuedTokens],
-  );
-
-  const redeemReward = useCallback(
-    (reward: {
-      id: string;
-      title: string;
-      category: RedeemedVoucher['category'];
-      partner: string;
-      cost: number;
-    }): RedeemedVoucher | null => {
-      if (pointsBalance < reward.cost) return null;
-      const voucher: RedeemedVoucher = {
-        id: `v-${Date.now()}`,
-        code: makeShortToken('KLAIM'),
-        rewardId: reward.id,
-        title: reward.title,
-        category: reward.category,
-        partner: reward.partner,
-        cost: reward.cost,
-        date: new Date().toISOString(),
-        used: false,
+      const claim: PointClaim = {
+        id: `clm-${Date.now()}`,
+        accountEmail: state.wargaAccount.email,
+        accountName: state.wargaAccount.name,
+        pointCode: payload.pointCode,
+        pointName: payload.pointName,
+        kecamatan: payload.kecamatan,
+        compartment: payload.compartment,
+        reason: payload.reason,
+        photoUrl: payload.photoUrl,
+        photoLabel: payload.photoLabel,
+        aiDetectedDrug: payload.aiDetectedDrug,
+        aiActiveIngredient: payload.aiActiveIngredient,
+        atcCode: payload.atcCode,
+        riskLevel: payload.riskLevel,
+        recommendedCompartment: payload.recommendedCompartment,
+        pointCodeVisible: payload.pointCodeVisible,
+        weeklyClaimCountAtSubmit: weekly.length,
+        status: 'menunggu',
+        pointsAwarded: 0,
+        submittedAt: new Date().toISOString(),
+        isUser: true,
       };
-      dispatch({ type: 'redeem_voucher', voucher });
-      return voucher;
-    },
-    [pointsBalance],
-  );
-
-  const verifyVoucherClaim = useCallback(
-    (
-      rawCodeOrPayload: string,
-      verifier = `${OWN_PHARMACY.pharmacistShort} (${OWN_PHARMACY.name})`,
-    ): { ok: boolean; message: string; voucher?: RedeemedVoucher } => {
-      const m = rawCodeOrPayload.toUpperCase().match(/((?:KLAIM|VCR)-[A-Z0-9]{3,10})/);
-      const code = m ? m[1] : rawCodeOrPayload.trim().toUpperCase();
-      if (!code) return { ok: false, message: 'Masukkan atau pindai kode tiket klaim warga (KLAIM-XXXX).' };
-
-      const found = state.vouchers.find((v) => v.code.toUpperCase() === code || v.id === rawCodeOrPayload);
-      if (!found) {
-        return { ok: false, message: `Tiket ${code} tidak ditemukan pada daftar klaim aktif.` };
-      }
-      if (found.used) {
-        return { ok: false, message: `Tiket ${found.code} sudah pernah diverifikasi/dipakai sebelumnya.` };
-      }
-      dispatch({ type: 'verify_voucher', codeOrId: found.code, verifier });
+      dispatch({ type: 'submit_claim', claim });
       return {
         ok: true,
-        message: `Tiket ${found.code} (${found.title}) berhasil diverifikasi!`,
-        voucher: { ...found, used: true, verifiedBy: verifier, verifiedAt: new Date().toISOString() },
+        message: 'Terkirim · Menunggu verifikasi tim farmasi (maks. 1×24 jam).',
+        claim,
       };
     },
-    [state.vouchers],
+    [getWeeklyClaimsForEmail, state.wargaAccount],
   );
 
-  const toggleVoucherUsed = useCallback((id: string) => dispatch({ type: 'toggle_voucher_used', id }), []);
+  const redeemPartnerVoucher = useCallback(
+    (item: VoucherCatalogItem): { ok: boolean; message: string; voucher?: RedeemedVoucher } => {
+      if (!state.wargaAccount) {
+        return { ok: false, message: 'Login terlebih dahulu untuk menukar voucher mitra.' };
+      }
+      if (wargaPointsBalance < item.cost) {
+        return { ok: false, message: 'Saldo Poin SISA belum mencukupi untuk voucher ini.' };
+      }
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const voucher: RedeemedVoucher = {
+        id: `vcr-${Date.now()}`,
+        code: `SISA-${rand}`,
+        voucherId: item.id,
+        title: item.title,
+        partner: item.partner,
+        cost: item.cost,
+        accountEmail: state.wargaAccount.email,
+        redeemedAt: new Date().toISOString(),
+      };
+      dispatch({ type: 'redeem_voucher', voucher });
+      return { ok: true, message: `Voucher ${voucher.code} berhasil diterbitkan!`, voucher };
+    },
+    [state.wargaAccount, wargaPointsBalance],
+  );
+
+  const setActiveLocationCode = useCallback((code: string) => dispatch({ type: 'set_location', code }), []);
+
+  const markCompartmentFull = useCallback((code: string, compartment: Compartment) => {
+    dispatch({ type: 'mark_full', code, compartment });
+  }, []);
+
+  const suggestNextSealNumber = useCallback(
+    (code: string, compartment: Compartment): string => {
+      const prefix = `${code}-${compartment}-`;
+      const existingNums = state.sealedBags
+        .filter((b) => b.sealNumber.startsWith(prefix))
+        .map((b) => Number(b.sealNumber.slice(prefix.length)))
+        .filter((n) => Number.isFinite(n));
+      const nextNum = existingNums.length ? Math.max(...existingNums) + 1 : 1;
+      return `${prefix}${String(nextNum).padStart(3, '0')}`;
+    },
+    [state.sealedBags],
+  );
+
+  const createSealedBag = useCallback(
+    (input: {
+      pointCode: string;
+      compartment: Compartment;
+      sealNumber: string;
+      weightKg: number;
+      durationSeconds: number;
+    }): SealedBag => {
+      const point = DROPBOX_POINTS.find((p) => p.code === input.pointCode) ?? DROPBOX_POINTS[0];
+      const bag: SealedBag = {
+        id: `bag-user-${Date.now()}`,
+        sealNumber: input.sealNumber.trim() || suggestNextSealNumber(input.pointCode, input.compartment),
+        pointCode: point.code,
+        pointName: point.name,
+        kecamatan: point.kecamatan,
+        cluster: point.cluster,
+        compartment: input.compartment,
+        locationWeightKg: Math.round(input.weightKg * 10) / 10,
+        reweighKg: null,
+        sealedAt: new Date().toISOString(),
+        durationSeconds: Math.max(1, Math.round(input.durationSeconds)),
+        stage: 'siap_jemput',
+        handlerName:
+          input.compartment === 'C'
+            ? 'Mitra Daur Ulang Kertas Depok (Simulasi)'
+            : 'PT Pengelola B3 Berizin Nusantara (Simulasi)',
+        isUser: true,
+      };
+      dispatch({ type: 'add_sealed_bag', bag });
+      return bag;
+    },
+    [suggestNextSealNumber],
+  );
+
+  const confirmBagHandover = useCallback((bagId: string, signatureDataUrl: string) => {
+    dispatch({ type: 'handover_bag', id: bagId, signatureDataUrl });
+  }, []);
+
+  const approveClaim = useCallback((claimId: string) => dispatch({ type: 'approve_claim', id: claimId }), []);
+
+  const rejectClaim = useCallback((claimId: string, reason: string) => {
+    dispatch({ type: 'reject_claim', id: claimId, reason });
+  }, []);
+
+  const scheduleClusterPickup = useCallback((clusterId: string) => {
+    const manifestCode = `MNF-2027-Q1-${String(Math.floor(Math.random() * 80) + 10)}`;
+    dispatch({ type: 'schedule_cluster', clusterId, manifestCode });
+  }, []);
+
+  const recordBagReweigh = useCallback((bagId: string, reweighKg: number) => {
+    dispatch({ type: 'record_reweigh', bagId, reweighKg: Math.round(reweighKg * 10) / 10 });
+  }, []);
+
+  const addLivingLabAudit = useCallback(
+    (input: { pointName: string; correctItems: number; wrongItems: number; notes?: string }) => {
+      const total = Math.max(1, input.correctItems + input.wrongItems);
+      const accuracyPct = Math.round((input.correctItems / total) * 100);
+      const nextWeek = state.livingLabAudits.length + 1;
+      dispatch({
+        type: 'add_audit',
+        audit: {
+          id: `aud-${Date.now()}`,
+          weekLabel: `Minggu ${nextWeek}`,
+          pointName: input.pointName,
+          date: new Date().toISOString(),
+          correctItems: input.correctItems,
+          wrongItems: input.wrongItems,
+          accuracyPct,
+          notes: input.notes?.trim() || undefined,
+        },
+      });
+    },
+    [state.livingLabAudits.length],
+  );
+
+  const compartmentKg = useMemo(() => {
+    let A = 0;
+    let B = 0;
+    let C = 0;
+    for (const bag of state.sealedBags) {
+      if (bag.compartment === 'A') A += bag.locationWeightKg;
+      else if (bag.compartment === 'B') B += bag.locationWeightKg;
+      else C += bag.locationWeightKg;
+    }
+    const r = (v: number) => Math.round(v * 10) / 10;
+    const rA = r(A);
+    const rB = r(B);
+    const rC = r(C);
+    return { A: rA, B: rB, C: rC, total: r(rA + rB + rC) };
+  }, [state.sealedBags]);
+
+  const secondarySavingsRp = Math.round(compartmentKg.C * B3_COST_PER_KG);
+
+  const reconcileStats = useMemo(() => {
+    let matched = 0;
+    let mismatched = 0;
+    let pending = 0;
+    for (const bag of state.sealedBags) {
+      const st = getReconcileStatus(bag);
+      if (st === 'cocok') matched += 1;
+      else if (st === 'selisih') mismatched += 1;
+      else pending += 1;
+    }
+    const evaluated = matched + mismatched;
+    const matchRatePct = evaluated > 0 ? Math.round((matched / evaluated) * 100) : 100;
+    return { matched, mismatched, pending, matchRatePct };
+  }, [state.sealedBags]);
 
   const value = useMemo<SisaContextValue>(
     () => ({
-      memberId: state.memberId,
-      entries,
-      userEntries: state.userEntries,
-      addEntry,
-      reset,
-      doses: state.doses,
-      toggleDose,
+      wargaAccount: state.wargaAccount,
+      scannedDropbox: state.scannedDropbox,
+      claims: state.claims,
+      redeemedVouchers: state.redeemedVouchers,
+      activeLocationCode: state.activeLocationCode,
+      pointFills: state.pointFills,
+      sealedBags: state.sealedBags,
+      clusters: state.clusters,
+      livingLabAudits: state.livingLabAudits,
       toast,
       showToast,
-      findCegah,
-      latestCegah,
-      pointsBalance,
-      totalEarnedPoints,
-      issuedTokens: state.issuedTokens,
-      unclaimedTokens,
-      claimedCodes: state.claimedCodes,
-      pointHistory,
-      vouchers: state.vouchers,
-      isCodeClaimed,
-      issueManualPointToken,
-      claimPointToken,
-      claimByCodeString,
-      redeemReward,
-      verifyVoucherClaim,
-      toggleVoucherUsed,
+      resetDemo,
+      loginWarga,
+      logoutWarga,
+      scanDropboxPoint,
+      getWeeklyClaimsForEmail,
+      wargaPointsBalance,
+      submitPointClaim,
+      redeemPartnerVoucher,
+      setActiveLocationCode,
+      markCompartmentFull,
+      suggestNextSealNumber,
+      createSealedBag,
+      confirmBagHandover,
+      approveClaim,
+      rejectClaim,
+      scheduleClusterPickup,
+      recordBagReweigh,
+      addLivingLabAudit,
+      compartmentKg,
+      secondarySavingsRp,
+      reconcileStats,
     }),
     [
-      state.memberId,
-      entries,
-      state.userEntries,
-      state.doses,
-      state.issuedTokens,
-      state.claimedCodes,
-      state.vouchers,
-      addEntry,
-      reset,
-      toggleDose,
+      state,
       toast,
       showToast,
-      findCegah,
-      latestCegah,
-      pointsBalance,
-      totalEarnedPoints,
-      unclaimedTokens,
-      pointHistory,
-      isCodeClaimed,
-      issueManualPointToken,
-      claimPointToken,
-      claimByCodeString,
-      redeemReward,
-      verifyVoucherClaim,
-      toggleVoucherUsed,
+      resetDemo,
+      loginWarga,
+      logoutWarga,
+      scanDropboxPoint,
+      getWeeklyClaimsForEmail,
+      wargaPointsBalance,
+      submitPointClaim,
+      redeemPartnerVoucher,
+      setActiveLocationCode,
+      markCompartmentFull,
+      suggestNextSealNumber,
+      createSealedBag,
+      confirmBagHandover,
+      approveClaim,
+      rejectClaim,
+      scheduleClusterPickup,
+      recordBagReweigh,
+      addLivingLabAudit,
+      compartmentKg,
+      secondarySavingsRp,
+      reconcileStats,
     ],
   );
 
@@ -570,6 +666,6 @@ export function SisaProvider({ children }: { children: ReactNode }) {
 
 export function useSisa(): SisaContextValue {
   const ctx = useContext(SisaContext);
-  if (!ctx) throw new Error('useSisa harus dipakai di dalam SisaProvider');
+  if (!ctx) throw new Error('useSisa harus digunakan di dalam SisaProvider');
   return ctx;
 }

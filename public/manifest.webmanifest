@@ -1,11 +1,11 @@
 {
-  "name": "SISA · Cegah – Pilah – Olah",
+  "name": "SISA · Platform ABSO Terkelola",
   "short_name": "SISA",
-  "description": "Prototipe Sistem Inteligensi Sampah Adaptif (data simulasi).",
+  "description": "Sistem Inteligensi Sampah Adaptif — Cegah, pilah, olah. Jangan bakar datanya. Prototipe data simulasi.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F7FAFB",
-  "theme_color": "#16697A",
+  "background_color": "#F4F8F9",
+  "theme_color": "#0B2B3C",
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }

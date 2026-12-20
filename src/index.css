@@ -6,110 +6,168 @@
   html,
   body,
   #root {
+    min-height: 100%;
     height: 100%;
   }
+
   body {
     @apply bg-surface font-sans text-body text-ink antialiased;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior: none;
+    overscroll-behavior-y: none;
   }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+  }
+
   button,
   a {
     -webkit-tap-highlight-color: transparent;
   }
+
   :focus-visible {
-    outline: 2px solid #16697a;
+    outline: 2.5px solid #16697a;
     outline-offset: 2px;
+  }
+
+  /* Native <dialog> scroll containment & backdrop */
+  dialog:modal {
+    overscroll-behavior: contain;
+    max-width: min(94vw, 680px);
+    max-height: min(90dvh, 780px);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  dialog::backdrop {
+    background: rgba(11, 43, 60, 0.52);
+    backdrop-filter: blur(2px);
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
 }
 
 @layer components {
-  /* Bingkai HP: penuh di HP asli, 390 × 844 di layar ≥ 500 px */
+  /* Mobile-first stage untuk Web Warga, Aplikasi Lokasi, Splash, RolePicker, Tentang */
   .phone-stage {
     min-height: 100dvh;
     display: flex;
     justify-content: center;
     align-items: center;
-    background: #f7fafb;
+    background: radial-gradient(circle at top, #e7f4f4 0%, #f4f8f9 65%);
   }
+
   .phone {
     position: relative;
     width: 100%;
     height: 100dvh;
     overflow: hidden;
-    background: #f7fafb;
+    background: #f4f8f9;
     display: flex;
     flex-direction: column;
   }
-  @media (min-width: 500px) {
+
+  @media (min-width: 520px) {
     .phone-stage {
-      padding: 24px;
+      padding: 20px;
     }
     .phone {
-      width: 390px;
-      height: min(844px, calc(100dvh - 48px));
-      border-radius: 44px;
+      width: 412px;
+      height: min(852px, calc(100dvh - 40px));
+      border-radius: 38px;
       box-shadow:
-        0 0 0 10px #0b2b3c,
-        0 8px 24px rgba(11, 43, 60, 0.14);
+        0 0 0 9px #0b2b3c,
+        0 16px 40px rgba(11, 43, 60, 0.18);
     }
+  }
+
+  /* Desktop-first shell untuk Konsol Operator & Portal PBF (tetap nyaman di ponsel) */
+  .desktop-stage {
+    min-height: 100dvh;
+    background: #f4f8f9;
+    display: flex;
+    flex-direction: column;
   }
 
   .card {
-    @apply rounded-card bg-card shadow-card;
+    @apply rounded-card border border-line/70 bg-card shadow-card;
   }
+
   .input {
-    @apply h-12 w-full rounded-input border border-line bg-card px-3.5 text-body text-ink outline-none transition duration-200 placeholder:text-ink-3 focus:border-mid focus:ring-4 focus:ring-tint-2;
+    font-size: max(1rem, 1em);
+    @apply min-h-[44px] w-full rounded-input border border-line bg-card px-3.5 py-2 text-ink outline-none transition duration-200 placeholder:text-ink-3 focus:border-mid focus:ring-4 focus:ring-tint-2;
   }
+
+  .input:user-invalid {
+    @apply border-error bg-compA-bg/40;
+  }
+
   .chip {
-    @apply inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-label transition duration-200;
+    @apply inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-label font-medium transition duration-200;
   }
+
   .chip-on {
     @apply border-mid bg-mid text-white;
   }
+
   .chip-off {
-    @apply border-line bg-card text-ink-2 active:bg-tint;
+    @apply border-line bg-card text-ink-2 hover:bg-tint/60 active:bg-tint;
   }
+
   .glass {
     @apply border border-white/[0.18] bg-white/[0.12] text-white;
   }
-  .skeleton {
-    background: linear-gradient(90deg, #e8f5f3 0px, #c9f3ea 80px, #e8f5f3 160px);
-    background-size: 400px 100%;
-    @apply animate-shimmer rounded-input;
-  }
+
   .scroll-area {
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
   }
+
   .scroll-area::-webkit-scrollbar {
-    display: none;
+    width: 6px;
+    height: 6px;
   }
-  .snap-row {
-    scrollbar-width: none;
+
+  .scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(22, 105, 122, 0.22);
+    border-radius: 999px;
   }
-  .snap-row::-webkit-scrollbar {
-    display: none;
+
+  .table-scroll {
+    overflow-x: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior-x: contain;
   }
 
   .leaflet-container {
-    font-family: 'Poppins', system-ui, sans-serif;
+    font-family: 'Inter', system-ui, sans-serif;
   }
+
   .sisa-map-pin {
     background: transparent;
     border: none;
   }
+
   .leaflet-popup-content-wrapper {
-    border-radius: 14px;
+    border-radius: 12px;
     box-shadow: 0 6px 18px rgba(11, 43, 60, 0.16);
   }
+
   .leaflet-popup-content {
     margin: 10px 12px;
   }
+
   .leaflet-control-attribution {
     font-size: 9px;
   }
 
-  /* ——— Animasi Pembuka Interaktif SISA (compositor-only + physics spring) ——— */
+  /* ——— Animasi Pembuka Interaktif SISA (dipertahankan dari identitas visual SISA) ——— */
   @keyframes sisa-logo-spring {
     0% {
       transform: translateY(18px) scale(0.72) rotate(-6deg);
@@ -131,7 +189,7 @@
   @keyframes sisa-rise-in {
     0% {
       opacity: 0;
-      transform: translateY(16px);
+      transform: translateY(14px);
     }
     100% {
       opacity: 1;
@@ -229,7 +287,7 @@
     }
 
     .sisa-rise {
-      animation: sisa-rise-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: sisa-rise-in 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .sisa-orbit-cw {
