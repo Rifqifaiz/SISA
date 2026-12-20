@@ -85,6 +85,9 @@
         0 0 0 9px #0b2b3c,
         0 16px 40px rgba(11, 43, 60, 0.18);
     }
+    .phone header {
+      padding-top: 18px;
+    }
   }
 
   /* Desktop-first shell untuk Konsol Operator & Portal PBF (tetap nyaman di ponsel) */

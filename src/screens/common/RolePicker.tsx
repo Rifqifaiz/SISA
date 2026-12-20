@@ -96,7 +96,7 @@ export default function RolePicker() {
 
   return (
     <Screen>
-      <section className="rounded-b-sheet bg-sisa-grad px-5 pb-6 pt-5 text-white">
+      <section className="bg-sisa-grad px-6 pb-6 pt-7 text-white">
         <div className="flex items-center gap-3">
           <Logo size={46} variant="glass" />
           <div>
@@ -175,6 +175,10 @@ export default function RolePicker() {
             Reset data demo
           </button>
         </div>
+
+        <p className="mt-4 text-center text-[11px] font-medium text-ink-3">
+          Prototipe · Data simulasi
+        </p>
       </div>
 
       <ModalDialog

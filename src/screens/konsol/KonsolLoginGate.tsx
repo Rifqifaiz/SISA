@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, Eye, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
-import { DemoBanner } from '../../components/DemoBanner';
 import { Logo } from '../../components/Logo';
 import { Button } from '../../components/Button';
 import { cx } from '../../lib/format';
@@ -45,8 +44,6 @@ export default function KonsolLoginGate() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
-      <DemoBanner wide />
-
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-8">
         <Link
           to="/peran"

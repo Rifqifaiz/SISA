@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Users } from 'lucide-react';
-import { DemoBanner } from './DemoBanner';
 import { LokasiNav, WargaNav } from './BottomNav';
 import { cx } from '../lib/format';
 
@@ -11,14 +10,12 @@ interface ScreenProps {
   footer?: ReactNode;
   nav?: 'warga' | 'lokasi';
   mainClassName?: string;
-  banner?: boolean;
 }
 
-/** Kerangka layar mobile-first: banner prototipe, header, area gulir, footer, navigasi bawah. */
-export function Screen({ header, children, footer, nav, mainClassName, banner = true }: ScreenProps) {
+/** Kerangka layar mobile-first: header, area gulir, footer, navigasi bawah. */
+export function Screen({ header, children, footer, nav, mainClassName }: ScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 animate-fade flex-col">
-      {banner && <DemoBanner />}
       {header}
       <main className={cx('scroll-area min-h-0 flex-1 overflow-y-auto overflow-x-hidden', mainClassName)}>
         {children}

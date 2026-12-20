@@ -30,7 +30,6 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { DemoBanner } from '../../components/DemoBanner';
 import { Logo } from '../../components/Logo';
 import { RoleSwitch } from '../../components/Screen';
 import { Button } from '../../components/Button';
@@ -190,8 +189,6 @@ export default function KonsolOperator() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
-      <DemoBanner wide />
-
       {/* Header Konsol */}
       <header className="sticky top-0 z-30 border-b border-line bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
