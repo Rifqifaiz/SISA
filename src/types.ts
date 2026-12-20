@@ -70,6 +70,9 @@ export interface DropboxPoint {
   kecamatan: string;
   city: 'Depok' | 'Jakarta Selatan';
   cluster: string;
+  address: string;
+  landmark: string;
+  dropboxSpot: string;
   hours: string;
   openHour: number;
   closeHour: number;

@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, MapPin, Navigation, QrCode } from 'lucide-react';
+import { Clock, Eye, MapPin, Navigation, Satellite } from 'lucide-react';
 import { Screen } from '../../components/Screen';
-import { RealMap, type MapDropboxPoint } from '../../components/RealMap';
+import { GoogleLocationMap, type GoogleViewMode } from '../../components/GoogleLocationMap';
+import type { MapDropboxPoint } from '../../components/RealMap';
 import { DROPBOX_POINTS, distanceKmBetween, isPointOpenNow } from '../../data/dropboxPoints';
 import { cx, fmtNum } from '../../lib/format';
 import { useSisa } from '../../store/SisaContext';
@@ -14,7 +15,9 @@ export default function WargaPeta() {
   const { scanDropboxPoint, showToast } = useSisa();
   const nav = useNavigate();
   const [filter, setFilter] = useState<FilterType>('semua');
-  const [selectedCode, setSelectedCode] = useState<string | null>(DROPBOX_POINTS[0]?.code ?? null);
+  const [selectedCode, setSelectedCode] = useState<string>(DROPBOX_POINTS[0].code);
+  const [viewMode, setViewMode] = useState<GoogleViewMode>('satelit');
+  const [zoom, setZoom] = useState<number>(17);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -30,6 +33,17 @@ export default function WargaPeta() {
     mapped.sort((a, b) => a.computedKm - b.computedKm);
     return mapped.map((p, i) => ({ ...p, rank: i + 1 }));
   }, [filter, userLocation]);
+
+  const selectedPoint = points.find((p) => p.code === selectedCode) ?? points[0];
+
+  const handleSelectPoint = (code: string) => {
+    const isSame = code === selectedCode;
+    setSelectedCode(code);
+    // Semakin ditekan ke titik lokasi, tampilkan gambaran satelit Google Maps lebih dekat (17 -> 19)
+    setViewMode('satelit');
+    setZoom((prev) => (isSame ? Math.min(19, prev + 2) : 18));
+    mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const handleLocate = () => {
     if (!('geolocation' in navigator)) {
@@ -51,13 +65,25 @@ export default function WargaPeta() {
     );
   };
 
+  const handleDepositHere = (point: MapDropboxPoint) => {
+    scanDropboxPoint({ code: point.code, name: point.name, kecamatan: point.kecamatan });
+    showToast(`Titik ${point.code} (${point.name}) dipilih untuk setor`);
+    nav('/warga');
+  };
+
   return (
-    <Screen nav="warga" header={<WargaHeader subtitle="Peta titik dropbox kampus & apotek terdekat" />}>
+    <Screen nav="warga" header={<WargaHeader subtitle="Peta Google Maps · ketuk titik untuk gambaran lokasi" />}>
       <div className="space-y-3.5 px-4 pb-6 pt-3.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-heading text-[16px] font-semibold text-deep">10 Titik Dropbox Depok &amp; Jakarta</h2>
+          <div>
+            <h2 className="font-heading text-[16px] font-semibold text-deep">Peta Google Maps Titik Dropbox</h2>
+            <p className="text-[11px] text-ink-2">
+              Ketuk salah satu titik di bawah untuk memperdekat gambaran satelit &amp; Street View Google Maps.
+            </p>
+          </div>
         </div>
 
+        {/* Filter Jenis Lokasi */}
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter jenis lokasi">
           {(
             [
@@ -78,45 +104,54 @@ export default function WargaPeta() {
           ))}
         </div>
 
-        <div ref={mapRef} className="space-y-1.5">
-          <RealMap
-            points={points}
-            selectedCode={selectedCode}
-            userLocation={userLocation}
-            locating={locating}
-            onSelect={setSelectedCode}
-            onLocateClick={handleLocate}
-          />
-          <p className="text-[11px] text-ink-2">
-            Peta OpenStreetMap · 7 apotek mitra + 3 titik kampus co-branding PBF (data simulasi).
-          </p>
-        </div>
+        {/* Peta Google Maps + Gambaran Lokasi Terpilih */}
+        {selectedPoint && (
+          <div ref={mapRef}>
+            <GoogleLocationMap
+              points={points}
+              selected={selectedPoint}
+              viewMode={viewMode}
+              zoom={zoom}
+              userLocation={userLocation}
+              locating={locating}
+              onChangeViewMode={setViewMode}
+              onChangeZoom={setZoom}
+              onSelectCode={setSelectedCode}
+              onLocateClick={handleLocate}
+              onDepositHere={handleDepositHere}
+            />
+          </div>
+        )}
 
-        <div className="space-y-2.5">
+        {/* Daftar 10 Titik Dropbox */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-heading text-[14px] font-semibold text-deep">Pilih Titik Lokasi ({points.length})</h3>
+            <span className="text-[11px] text-ink-2">Ketuk untuk perdekat peta</span>
+          </div>
+
           {points.map((p) => {
-            const active = p.code === selectedCode;
+            const active = p.code === selectedPoint?.code;
+            const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
             const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
             return (
-              <article key={p.code} className={cx('card p-3.5 transition', active && 'ring-2 ring-mid')}>
+              <article key={p.code} className={cx('card p-3.5 transition', active && 'border-mid ring-2 ring-mid/35')}>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedCode(p.code);
-                    mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  }}
+                  onClick={() => handleSelectPoint(p.code)}
                   className="flex w-full items-start gap-3 text-left"
                 >
                   <span
                     className={cx(
                       'grid h-8 w-8 shrink-0 place-items-center rounded-full font-heading text-[12px] font-bold text-white',
-                      p.type === 'kampus' ? 'bg-mid-2' : 'bg-deep',
+                      active ? 'bg-mid' : p.type === 'kampus' ? 'bg-mid-2' : 'bg-deep',
                     )}
                   >
                     {p.rank}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="text-[14px] font-semibold text-deep">{p.name}</h3>
+                      <h4 className="text-[14px] font-semibold text-deep">{p.name}</h4>
                       <span className="rounded bg-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold text-mid">
                         {p.code}
                       </span>
@@ -125,7 +160,8 @@ export default function WargaPeta() {
                       <MapPin size={12} aria-hidden="true" />
                       {p.kecamatan}, {p.city} · {fmtNum(p.computedKm, 1)} km
                     </p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink-2">
+                    <p className="mt-0.5 truncate text-[11px] text-ink-2">{p.landmark}</p>
+                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-2">
                       <Clock size={12} aria-hidden="true" />
                       {p.hours}
                       <span
@@ -143,33 +179,38 @@ export default function WargaPeta() {
                   </div>
                 </button>
 
-                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      scanDropboxPoint({ code: p.code, name: p.name, kecamatan: p.kecamatan });
-                      showToast(`Titik ${p.code} (${p.name}) dipilih untuk setor`);
-                      nav('/warga');
-                    }}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-btn bg-mid px-2.5 text-[12px] font-semibold text-white transition active:scale-[0.98]"
+                    onClick={() => handleSelectPoint(p.code)}
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-btn bg-mid px-2 text-[11px] font-semibold text-white transition active:scale-[0.98]"
                   >
-                    <QrCode size={14} aria-hidden="true" />
-                    Setor di sini
+                    <Satellite size={13} aria-hidden="true" />
+                    {active ? 'Perdekat +' : 'Gambaran'}
                   </button>
+                  <a
+                    href={streetViewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-btn border border-line bg-surface px-2 text-[11px] font-semibold text-deep transition hover:bg-tint"
+                  >
+                    <Eye size={13} className="text-mid" aria-hidden="true" />
+                    Street View
+                  </a>
                   <a
                     href={mapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-btn border border-mid bg-card px-2.5 text-[12px] font-semibold text-mid transition hover:bg-tint"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-btn border border-mid bg-card px-2 text-[11px] font-semibold text-mid transition hover:bg-tint"
                   >
-                    <Navigation size={14} aria-hidden="true" />
-                    Rute Maps
+                    <Navigation size={13} aria-hidden="true" />
+                    Rute
                   </a>
                 </div>
               </article>
             );
           })}
-        </div>
+        </section>
       </div>
     </Screen>
   );
