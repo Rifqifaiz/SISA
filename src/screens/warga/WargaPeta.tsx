@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Eye, MapPin, Navigation, Satellite } from 'lucide-react';
+import { Clock, Eye, MapPin, Satellite } from 'lucide-react';
 import { Screen } from '../../components/Screen';
 import { GoogleLocationMap, type GoogleViewMode } from '../../components/GoogleLocationMap';
 import type { MapDropboxPoint } from '../../components/RealMap';
@@ -133,7 +133,6 @@ export default function WargaPeta() {
           {points.map((p) => {
             const active = p.code === selectedPoint?.code;
             const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
-            const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
             return (
               <article key={p.code} className={cx('card p-3.5 transition', active && 'border-mid ring-2 ring-mid/35')}>
                 <button
@@ -179,32 +178,23 @@ export default function WargaPeta() {
                   </div>
                 </button>
 
-                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => handleSelectPoint(p.code)}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-btn bg-mid px-2 text-[11px] font-semibold text-white transition active:scale-[0.98]"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-btn bg-mid px-3 text-[12px] font-semibold text-white transition active:scale-[0.98]"
                   >
                     <Satellite size={13} aria-hidden="true" />
-                    {active ? 'Perdekat +' : 'Gambaran'}
+                    {active ? 'Perdekat Satelit +' : 'Lihat Gambaran'}
                   </button>
                   <a
                     href={streetViewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-btn border border-line bg-surface px-2 text-[11px] font-semibold text-deep transition hover:bg-tint"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-btn border border-line bg-surface px-3 text-[12px] font-semibold text-deep transition hover:bg-tint"
                   >
                     <Eye size={13} className="text-mid" aria-hidden="true" />
                     Street View
-                  </a>
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-btn border border-mid bg-card px-2 text-[11px] font-semibold text-mid transition hover:bg-tint"
-                  >
-                    <Navigation size={13} aria-hidden="true" />
-                    Rute
                   </a>
                 </div>
               </article>

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cx } from '../lib/format';
 
-type Variant = 'primary' | 'gradient' | 'secondary' | 'danger' | 'text' | 'dark';
+type Variant = 'primary' | 'gradient' | 'secondary' | 'danger' | 'text' | 'dark' | 'white' | 'glass';
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -17,6 +17,8 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'bg-compA text-white hover:brightness-95 active:brightness-90',
   text: 'text-mid hover:bg-tint/60 active:bg-tint',
   dark: 'bg-deep text-white hover:bg-mid-dark active:bg-mid-dark',
+  white: 'bg-card text-deep shadow-card hover:bg-tint active:bg-tint-2',
+  glass: 'border border-white/40 bg-white/15 text-white hover:bg-white/25 active:bg-white/30',
 };
 
 /** Tombol aksesibel dengan tinggi minimal 44 px di semua ukuran. */

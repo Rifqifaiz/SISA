@@ -206,11 +206,10 @@ export default function PortalPbf() {
                 </p>
               </div>
 
-              {/* Tombol 1-Klik PDF & CSV */}
+              {/* Tombol 1-Klik PDF & CSV — kontras tinggi tanpa bentrok kelas CSS */}
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
-                  variant="dark"
-                  className="border border-light/40 bg-card text-deep hover:bg-tint"
+                  variant="white"
                   icon={<FileText size={16} className="text-mid" />}
                   onClick={() => {
                     downloadMaturitasPdf(exportPayload);
@@ -220,9 +219,8 @@ export default function PortalPbf() {
                   Unduh Laporan Triwulan Program Maturitas (PDF)
                 </Button>
                 <Button
-                  variant="secondary"
-                  className="border-white/40 bg-white/15 text-white hover:bg-white/25"
-                  icon={<FileSpreadsheet size={16} />}
+                  variant="glass"
+                  icon={<FileSpreadsheet size={16} className="text-light" />}
                   onClick={() => {
                     downloadEsgCsv(exportPayload);
                     showToast('Data ESG (CSV/Excel) berhasil diunduh');
@@ -256,9 +254,9 @@ export default function PortalPbf() {
             </div>
           </div>
 
-          {/* 4 Metrik Kunci PBF */}
-          <div className="grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="p-4">
+          {/* 4 Metrik Kunci PBF — garis pemisah 1px rapi di 2×2 ponsel maupun 4×1 desktop */}
+          <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+            <div className="bg-card p-4">
               <p className="text-[12px] font-medium text-ink-2">Titik aktif</p>
               <p className="mt-1 font-heading text-kpi text-deep">{tier.pointsCount}</p>
               <p className="mt-0.5 text-[11px] font-medium text-mid">
@@ -266,7 +264,7 @@ export default function PortalPbf() {
               </p>
             </div>
 
-            <div className="p-4">
+            <div className="bg-card p-4">
               <p className="text-[12px] font-medium text-ink-2">Kg terpilah triwulan</p>
               <p className="mt-1 font-heading text-kpi text-deep">{fmtKg(compartmentKg.total, 1)}</p>
               <p className="mt-0.5 text-[11px] text-ink-2">
@@ -274,7 +272,7 @@ export default function PortalPbf() {
               </p>
             </div>
 
-            <div className="p-4">
+            <div className="bg-card p-4">
               <p className="text-[12px] font-medium text-ink-2">Pemakaian kuota tahunan</p>
               <p className="mt-1 font-heading text-kpi text-mid">{quotaPct}%</p>
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface">
@@ -285,7 +283,7 @@ export default function PortalPbf() {
               </p>
             </div>
 
-            <div className="p-4">
+            <div className="bg-card p-4">
               <p className="text-[12px] font-medium text-ink-2">Penghematan B3 kemasan sekunder</p>
               <p className="mt-1 font-heading text-kpi text-ok">{fmtRupiah(secondarySavingsRp)}</p>
               <p className="mt-0.5 text-[11px] text-ink-2">
@@ -441,7 +439,65 @@ export default function PortalPbf() {
             </div>
           </div>
 
-          <div className="table-scroll">
+          {/* Tampilan Kartu Rapi Khusus Ponsel (< 640px) agar mudah dibaca tanpa gulir horizontal */}
+          <div className="divide-y divide-line sm:hidden">
+            {filteredBags.slice(0, 8).map((bag) => {
+              const status = getReconcileStatus(bag);
+              const comp = COMPARTMENTS[bag.compartment];
+              return (
+                <article key={`m-${bag.id}`} className={cx('space-y-2 p-4', bag.isUser && 'bg-tint/40')}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full font-heading text-[11px] font-bold text-white"
+                        style={{ backgroundColor: comp.color }}
+                      >
+                        {bag.compartment}
+                      </span>
+                      <div>
+                        <p className="font-mono text-[13px] font-bold text-deep">{bag.sealNumber}</p>
+                        <p className="text-[11px] text-ink-2">
+                          {bag.pointName} · {fmtDateShort(bag.sealedAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={cx(
+                        'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                        status === 'cocok'
+                          ? 'bg-compC-bg text-ok'
+                          : status === 'selisih'
+                            ? 'bg-warn-bg text-warn'
+                            : 'bg-tint text-mid',
+                      )}
+                    >
+                      {status === 'cocok' ? 'Cocok' : status === 'selisih' ? 'Selisih' : 'Menunggu'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-input bg-surface px-3 py-2 text-[12px]">
+                    <span className="text-ink-2">
+                      Lokasi: <b className="text-deep">{fmtKg(bag.locationWeightKg, 1)}</b>
+                    </span>
+                    <span className="text-ink-2">
+                      Timbang ulang:{' '}
+                      <b className="text-mid">{bag.reweighKg !== null ? fmtKg(bag.reweighKg, 1) : '—'}</b>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewBag(bag)}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-btn border border-mid/40 bg-card px-3 text-[12px] font-semibold text-mid hover:bg-tint"
+                  >
+                    <FileCheck2 size={14} aria-hidden="true" />
+                    Lihat Berita Acara Pemusnahan
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Tampilan Tabel Desktop (>= 640px) */}
+          <div className="table-scroll hidden sm:block">
             <table className="w-full min-w-[780px] border-collapse text-left text-[13px]">
               <caption className="sr-only">Tabel Chain of Custody kantong bersegel Portal PBF</caption>
               <thead>
@@ -538,7 +594,31 @@ export default function PortalPbf() {
             <Building2 size={17} className="text-ink-3" aria-hidden="true" />
           </div>
 
-          <div className="table-scroll">
+          {/* Kartu Ringkas Antarcabang di Ponsel */}
+          <div className="divide-y divide-line sm:hidden">
+            {branchesLive.map((row, idx) => (
+              <div key={`mb-${row.branch}`} className={cx('space-y-1.5 p-4 text-[12px]', idx === 0 && 'bg-tint/35')}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-deep">{row.branch}</p>
+                  <span
+                    className={cx(
+                      'shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold',
+                      row.maturitasStatus === 'Siap Audit' ? 'bg-compC-bg text-ok' : 'bg-warn-bg text-warn',
+                    )}
+                  >
+                    {row.maturitasStatus}
+                  </span>
+                </div>
+                <p className="text-ink-2">
+                  {row.packageName} · <b>{row.activePoints} titik</b> · <b>{fmtKg(row.quarterlyKg, 1)}</b> · Cocok{' '}
+                  <b className="text-ok">{row.matchRatePct}%</b>
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Tabel Antarcabang di Desktop */}
+          <div className="table-scroll hidden sm:block">
             <table className="w-full min-w-[540px] border-collapse text-left text-[13px]">
               <caption className="sr-only">Perbandingan kinerja ABSO antarcabang PBF</caption>
               <thead>

@@ -194,31 +194,32 @@ export default function WargaBuang() {
   return (
     <Screen nav="warga" header={<WargaHeader />}>
       <div className="space-y-3.5 px-4 pb-6 pt-3.5">
-        {/* Kartu Pindai QR Dropbox */}
-        <section className="rounded-card bg-sisa-grad p-3.5 text-white shadow-card">
-          <div className="flex items-start justify-between gap-2.5">
+        {/* Kartu Pindai QR Dropbox — rapi tanpa teks terhimpit */}
+        <section className="rounded-card bg-sisa-grad p-4 text-white shadow-card">
+          <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.6px] text-light">
-                {scannedDropbox ? 'Dropbox Terhubung' : 'Setor Mandiri via QR Dropbox'}
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.7px] text-light">
+                {scannedDropbox ? 'Dropbox Terhubung ✓' : 'Setor Mandiri via QR Dropbox'}
               </p>
-              <p className="mt-0.5 font-heading text-[15px] font-bold leading-5">
+              <p className="mt-0.5 font-heading text-[16px] font-bold leading-snug">
                 {scannedDropbox ? `${scannedDropbox.name} · Titik ${scannedDropbox.code}` : 'Pindai stiker QR di dropbox'}
               </p>
-              <p className="mt-0.5 text-[11px] text-white/85">
+              <p className="mt-0.5 text-[12px] text-white/85">
                 {scannedDropbox
-                  ? 'Lubang setor satu arah · 3 kompartemen A / B / C siap dipakai.'
-                  : 'Simulasi pindai QR untuk mengaktifkan Titik #00412 (Klinik Kampus UI).'}
+                  ? 'Lubang satu arah · 3 kompartemen A / B / C siap dipakai.'
+                  : 'Aktifkan Titik #00412 (Klinik Kampus UI) dalam 1 ketukan.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleScanQr}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-btn bg-card px-3 text-[12px] font-semibold text-deep shadow-card transition active:scale-95"
-            >
-              <QrCode size={16} className="text-mid" aria-hidden="true" />
-              {scannedDropbox ? 'Pindai ulang' : 'Pindai QR titik'}
-            </button>
+            <QrCode size={26} className="shrink-0 text-light/90" aria-hidden="true" />
           </div>
+          <button
+            type="button"
+            onClick={handleScanQr}
+            className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-btn bg-card px-4 text-[13px] font-semibold text-deep shadow-card transition active:scale-[0.98]"
+          >
+            <QrCode size={16} className="text-mid" aria-hidden="true" />
+            {scannedDropbox ? 'Pindai Ulang QR Titik (#00412)' : 'Pindai QR titik'}
+          </button>
         </section>
 
         {/* Status klaim terakhir jika sudah login */}
@@ -386,19 +387,19 @@ export default function WargaBuang() {
                   </Button>
                 </section>
 
-                {/* Ajakan ringkas Mode Berpoin agar terlihat jelas pada layar utama */}
-                <section className="card flex items-center justify-between gap-3 border-mid/30 bg-tint/45 p-3.5">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1 text-[13px] font-semibold text-deep">
+                {/* Ajakan ringkas Mode Berpoin */}
+                <section className="card space-y-2.5 border-mid/30 bg-tint/45 p-3.5">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-[13px] font-semibold text-deep">
                       <Sparkles size={14} className="text-mid" aria-hidden="true" />
-                      Mode Berpoin (Login Opsional)
+                      Ingin dapat +20 Poin SISA?
                     </p>
-                    <p className="mt-0.5 text-[11px] text-ink-2">
-                      Ambil foto di depan lubang dropbox · +20 poin setelah verifikasi 1×24 jam.
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      Gunakan Mode Berpoin: ambil foto kemasan di depan lubang dropbox (verifikasi maks. 1×24 jam).
                     </p>
                   </div>
-                  <Button size="sm" variant="dark" icon={<Camera size={14} />} onClick={() => setMode('berpoin')}>
-                    Ambil foto
+                  <Button size="sm" variant="dark" block icon={<Camera size={15} />} onClick={() => setMode('berpoin')}>
+                    Ambil foto · Mode Berpoin
                   </Button>
                 </section>
               </>

@@ -258,7 +258,7 @@ export default function KonsolOperator() {
               <span className="text-[12px] font-medium text-ink-2">Status rute jemput B3</span>
               <Truck size={17} className="text-mid" aria-hidden="true" />
             </div>
-            <p className="mt-1.5 font-heading text-[20px] font-bold leading-8 text-deep">
+            <p className="mt-1.5 font-heading text-[17px] font-bold leading-7 text-deep sm:text-[19px]">
               {scheduledClusterCount} terjadwal · {readyClusterCount} siap
             </p>
             <p className="mt-0.5 text-[11px] text-ink-2">Orkestrasi rute gabungan (milk-run)</p>
@@ -276,14 +276,14 @@ export default function KonsolOperator() {
           </div>
         </section>
 
-        {/* Tab Navigasi Konsol */}
-        <nav aria-label="Modul Konsol Operator" className="flex flex-wrap gap-2">
+        {/* Tab Navigasi Konsol — rapi 2×2 di ponsel, horizontal di desktop */}
+        <nav aria-label="Modul Konsol Operator" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {(
             [
-              ['operasional', `Verifikasi Foto & Rute B3 (${pendingClaims.length})`, ShieldCheck],
-              ['atc', `Tabel Aturan ATC (${ATC_RULE_TABLE.length})`, TableProperties],
-              ['livinglab', 'Audit Sampel Living Lab', FlaskConical],
-              ['sinyal', 'Sinyal Dini (Akses Baca Dinkes/BPOM)', Eye],
+              ['operasional', `Verifikasi & Rute (${pendingClaims.length})`, ShieldCheck],
+              ['atc', `Tabel ATC (${ATC_RULE_TABLE.length})`, TableProperties],
+              ['livinglab', 'Audit Living Lab', FlaskConical],
+              ['sinyal', 'Sinyal Dini BPOM', Eye],
             ] as const
           ).map(([key, label, Icon]) => {
             const active = tab === key;
@@ -294,18 +294,35 @@ export default function KonsolOperator() {
                 onClick={() => setTab(key)}
                 aria-current={active ? 'page' : undefined}
                 className={cx(
-                  'inline-flex min-h-[44px] items-center gap-2 rounded-btn border px-3.5 text-[13px] font-semibold transition',
+                  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn border px-3 text-[12px] font-semibold transition sm:justify-start sm:px-3.5 sm:text-[13px]',
                   active
                     ? 'border-deep bg-deep text-white shadow-card'
                     : 'border-line bg-card text-deep hover:bg-tint',
                 )}
               >
-                <Icon size={16} className={active ? 'text-light' : 'text-mid'} aria-hidden="true" />
-                {label}
+                <Icon size={15} className={active ? 'text-light' : 'text-mid'} aria-hidden="true" />
+                <span className="truncate">{label}</span>
               </button>
             );
           })}
         </nav>
+
+        {/* Peringatan mode baca saja bila login sebagai Akses Baca Dinkes/BPOM */}
+        {konsolSession.role === 'regulator' && tab !== 'sinyal' && (
+          <div className="flex items-center justify-between gap-3 rounded-card border border-mid/35 bg-tint/75 px-4 py-2.5 text-[12px] text-deep">
+            <span>
+              <b>Mode Akses Baca (Dinkes/BPOM):</b> Anda sedang meninjau data operasional. Fokus utama regulator ada di
+              tab <b>Sinyal Dini BPOM</b>.
+            </span>
+            <button
+              type="button"
+              onClick={() => setTab('sinyal')}
+              className="shrink-0 rounded-btn bg-deep px-3 py-1.5 text-[11px] font-semibold text-white"
+            >
+              Ke Sinyal Dini
+            </button>
+          </div>
+        )}
 
         {/* ==================== TAB 1: VERIFIKASI FOTO & RUTE B3 ==================== */}
         {tab === 'operasional' && (

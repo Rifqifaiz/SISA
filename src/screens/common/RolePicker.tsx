@@ -29,28 +29,28 @@ interface RoleOption {
 const ROLES: RoleOption[] = [
   {
     title: 'Web Warga & Mahasiswa (tanpa instal, login opsional)',
-    desc: 'Pindai QR dropbox, Mode Cepat tanpa login atau Mode Berpoin terverifikasi foto, peta titik, edukasi AMR, pengingat .ics.',
+    desc: 'Buang obat sisa lewat QR, cek peta Google Maps, edukasi AMR, & Poin SISA.',
     to: '/warga',
     badge: '1 · Setor Mandiri',
     Icon: QrCode,
   },
   {
     title: 'Aplikasi Lokasi (apotek & klinik kampus)',
-    desc: 'Status isi kotak A/B/C, segel & timbang <1 menit, dan tanda tangan digital serah terima ke pengelola B3 & pendaur ulang.',
+    desc: 'Pantau isi kotak A/B/C, segel & timbang <1 menit, lalu tanda tangan serah terima.',
     to: '/lokasi',
     badge: '2 · Tuan Rumah',
     Icon: Store,
   },
   {
     title: 'Konsol Operator & Verifikator Farmasi SISA (+ akses baca Dinkes/BPOM)',
-    desc: 'Antrean verifikasi foto (AI OCR + tabel ATC), audit sampel living lab, rute milk-run, rekonsiliasi berat, dan sinyal dini.',
+    desc: 'Verifikasi foto ATC, audit living lab, rute jemput B3, & sinyal dini anonim.',
     to: '/konsol',
     badge: '3 · Operator & Regulator',
     Icon: ShieldCheck,
   },
   {
     title: 'Portal PBF (produk utama yang dibayar)',
-    desc: 'Ringkasan kontrak Paket ABSO Terkelola, kg terpilah triwulan, chain of custody, dan Laporan Triwulan Program Maturitas BPOM.',
+    desc: 'Ringkasan 10 titik aktif, chain of custody, & Laporan Triwulan Maturitas BPOM.',
     to: '/pbf',
     badge: '4 · Produk Utama B2B',
     highlight: true,
