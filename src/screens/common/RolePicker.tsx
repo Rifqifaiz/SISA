@@ -60,8 +60,39 @@ const ROLES: RoleOption[] = [
 
 export default function RolePicker() {
   const nav = useNavigate();
-  const { resetDemo, showToast } = useSisa();
+  const {
+    wargaAccount,
+    wargaGuestEntered,
+    lokasiSession,
+    konsolSession,
+    pbfSession,
+    resetDemo,
+    showToast,
+  } = useSisa();
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const authStatusFor = (to: string): { label: string; active: boolean } => {
+    if (to === '/warga') {
+      return wargaAccount
+        ? { label: `Aktif: ${wargaAccount.name.split(' ')[0]}`, active: true }
+        : wargaGuestEntered
+          ? { label: 'Aktif: Mode Cepat', active: true }
+          : { label: 'Login Opsional / Tanpa Login', active: false };
+    }
+    if (to === '/lokasi') {
+      return lokasiSession
+        ? { label: `Aktif: ${lokasiSession.pointCode}`, active: true }
+        : { label: 'Login Petugas Lokasi', active: false };
+    }
+    if (to === '/konsol') {
+      return konsolSession
+        ? { label: `Aktif: ${konsolSession.role === 'regulator' ? 'Dinkes/BPOM' : 'Verifikator'}`, active: true }
+        : { label: 'Login Verifikator / BPOM', active: false };
+    }
+    return pbfSession
+      ? { label: `Aktif: ${pbfSession.contractCode}`, active: true }
+      : { label: 'Login Klien PBF', active: false };
+  };
 
   return (
     <Screen>
@@ -86,33 +117,45 @@ export default function RolePicker() {
         <p className="mt-0.5 text-small text-ink-2">Satu platform, empat permukaan pengguna.</p>
 
         <div className="mt-3.5 space-y-2.5">
-          {ROLES.map(({ title, desc, to, badge, highlight, Icon }, idx) => (
-            <button
-              key={title}
-              type="button"
-              onClick={() => nav(to)}
-              style={{ animationDelay: `${40 + idx * 55}ms` }}
-              className={`card sisa-rise flex w-full items-start gap-3.5 p-3.5 text-left transition duration-200 hover:border-mid/60 active:scale-[0.99] ${
-                highlight ? 'border-mid/50 bg-gradient-to-br from-white to-tint/70 ring-1 ring-mid/20' : ''
-              }`}
-            >
-              <span
-                className={`mt-0.5 grid h-12 w-12 shrink-0 place-items-center rounded-card ${
-                  highlight ? 'bg-deep text-light' : 'bg-tint-2 text-mid'
+          {ROLES.map(({ title, desc, to, badge, highlight, Icon }, idx) => {
+            const auth = authStatusFor(to);
+            return (
+              <button
+                key={title}
+                type="button"
+                onClick={() => nav(to)}
+                style={{ animationDelay: `${40 + idx * 55}ms` }}
+                className={`card sisa-rise flex w-full items-start gap-3.5 p-3.5 text-left transition duration-200 hover:border-mid/60 active:scale-[0.99] ${
+                  highlight ? 'border-mid/50 bg-gradient-to-br from-white to-tint/70 ring-1 ring-mid/20' : ''
                 }`}
               >
-                <Icon size={23} strokeWidth={2} aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="inline-block rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-mid">
-                  {badge}
+                <span
+                  className={`mt-0.5 grid h-12 w-12 shrink-0 place-items-center rounded-card ${
+                    highlight ? 'bg-deep text-light' : 'bg-tint-2 text-mid'
+                  }`}
+                >
+                  <Icon size={23} strokeWidth={2} aria-hidden="true" />
                 </span>
-                <span className="mt-1 block font-heading text-[14px] font-semibold leading-5 text-deep">{title}</span>
-                <span className="mt-1 block text-[12px] leading-[17px] text-ink-2">{desc}</span>
-              </span>
-              <ChevronRight size={20} className="mt-3 shrink-0 text-ink-3" strokeWidth={2} aria-hidden="true" />
-            </button>
-          ))}
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-mid">
+                      {badge}
+                    </span>
+                    <span
+                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        auth.active ? 'bg-compC-bg text-ok' : 'bg-surface text-ink-2 ring-1 ring-inset ring-line'
+                      }`}
+                    >
+                      {auth.label}
+                    </span>
+                  </span>
+                  <span className="mt-1 block font-heading text-[14px] font-semibold leading-5 text-deep">{title}</span>
+                  <span className="mt-1 block text-[12px] leading-[17px] text-ink-2">{desc}</span>
+                </span>
+                <ChevronRight size={20} className="mt-3 shrink-0 text-ink-3" strokeWidth={2} aria-hidden="true" />
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-2.5">

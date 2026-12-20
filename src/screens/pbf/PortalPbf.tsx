@@ -19,6 +19,7 @@ import {
   FileSpreadsheet,
   FileText,
   Leaf,
+  LogOut,
   Printer,
   RotateCcw,
   Search,
@@ -30,6 +31,7 @@ import { Logo } from '../../components/Logo';
 import { RoleSwitch } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { ModalDialog } from '../../components/ModalDialog';
+import PbfLoginGate from './PbfLoginGate';
 import {
   B3_COST_PER_KG,
   PBF_BRANCH_COMPARISON,
@@ -49,6 +51,8 @@ const PBF_HEADER_TITLE = 'Portal PBF · PBF Mitra Cabang Depok · Paket Cabang';
 
 export default function PortalPbf() {
   const {
+    pbfSession,
+    logoutPbf,
     sealedBags,
     compartmentKg,
     secondarySavingsRp,
@@ -132,6 +136,10 @@ export default function PortalPbf() {
     [compartmentKg.total, reconcileStats.matchRatePct, tier.name, tier.pointsCount],
   );
 
+  if (!pbfSession) {
+    return <PbfLoginGate />;
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
       <DemoBanner wide />
@@ -143,7 +151,7 @@ export default function PortalPbf() {
             <Logo size={40} variant="glass" />
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-[0.8px] text-light">
-                Paket ABSO Terkelola · Produk Utama PBF
+                Paket ABSO Terkelola · {pbfSession.apjName} ({pbfSession.contractCode})
               </p>
               <h1 className="truncate font-heading text-[16px] font-bold leading-snug sm:text-[19px]">
                 {PBF_HEADER_TITLE}
@@ -159,6 +167,17 @@ export default function PortalPbf() {
               <ShieldCheck size={15} className="text-light" aria-hidden="true" />
               Konsol Operator
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                logoutPbf();
+                showToast('Keluar dari sesi Portal PBF');
+              }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3.5 text-[12px] font-semibold text-white transition hover:bg-white/20"
+            >
+              <LogOut size={15} aria-hidden="true" />
+              Keluar
+            </button>
             <RoleSwitch tone="glass" label="Ganti peran" />
           </div>
         </div>

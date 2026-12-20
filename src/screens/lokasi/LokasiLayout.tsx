@@ -1,20 +1,22 @@
-import { ChevronDown, Info, Store } from 'lucide-react';
+import { ChevronDown, Info, LogOut, Store } from 'lucide-react';
 import { DROPBOX_POINTS } from '../../data/dropboxPoints';
 import { RoleSwitch } from '../../components/Screen';
 import { useSisa } from '../../store/SisaContext';
 
 export function LokasiHeader() {
-  const { activeLocationCode, setActiveLocationCode, showToast } = useSisa();
+  const { activeLocationCode, setActiveLocationCode, lokasiSession, logoutLokasi, showToast } = useSisa();
   const current = DROPBOX_POINTS.find((p) => p.code === activeLocationCode) ?? DROPBOX_POINTS[0];
 
   return (
     <header className="shrink-0 border-b border-line bg-card px-3.5 py-2.5">
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-input bg-deep text-light">
           <Store size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.6px] text-mid">Aplikasi Lokasi · Tuan Rumah</p>
+          <p className="truncate text-[10px] font-semibold uppercase tracking-[0.5px] text-mid">
+            {lokasiSession ? lokasiSession.staffName : 'Aplikasi Lokasi · Tuan Rumah'}
+          </p>
           <div className="relative mt-0.5">
             <label htmlFor="lokasi-switcher" className="sr-only">
               Pilih lokasi apotek atau klinik kampus
@@ -42,6 +44,18 @@ export function LokasiHeader() {
             />
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            logoutLokasi();
+            showToast('Keluar dari sesi Aplikasi Lokasi');
+          }}
+          aria-label="Keluar dari Aplikasi Lokasi"
+          title="Keluar sesi petugas lokasi"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-card text-ink-2 transition hover:bg-tint"
+        >
+          <LogOut size={17} aria-hidden="true" />
+        </button>
         <RoleSwitch />
       </div>
 

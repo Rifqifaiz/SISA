@@ -1,19 +1,19 @@
-import { QrCode, UserCheck } from 'lucide-react';
+import { LogOut, QrCode, UserCheck } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { RoleSwitch } from '../../components/Screen';
 import { useSisa } from '../../store/SisaContext';
 
 export function WargaHeader({ subtitle }: { subtitle?: string }) {
-  const { wargaAccount, scannedDropbox, wargaPointsBalance } = useSisa();
+  const { wargaAccount, scannedDropbox, wargaPointsBalance, logoutWarga, showToast } = useSisa();
 
   return (
-    <header className="shrink-0 border-b border-line bg-card px-4 py-2.5">
-      <div className="flex items-center gap-2.5">
+    <header className="shrink-0 border-b border-line bg-card px-3.5 py-2.5">
+      <div className="flex items-center gap-2">
         <Logo size={36} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="truncate font-heading text-[16px] font-semibold text-deep">
-              {wargaAccount ? `Halo, ${wargaAccount.name.split(' ')[0]}` : 'Web Warga SISA'}
+          <div className="flex items-center gap-1.5">
+            <h1 className="truncate font-heading text-[15px] font-semibold text-deep">
+              {wargaAccount ? `Halo, ${wargaAccount.name.split(' ')[0]}` : 'Web Warga (Mode Cepat)'}
             </h1>
             {wargaAccount && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-mid">
@@ -33,6 +33,18 @@ export function WargaHeader({ subtitle }: { subtitle?: string }) {
             )}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            logoutWarga();
+            showToast('Keluar dari sesi Web Warga');
+          }}
+          aria-label="Keluar dari Web Warga"
+          title="Keluar sesi Web Warga"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-card text-ink-2 transition hover:bg-tint"
+        >
+          <LogOut size={17} aria-hidden="true" />
+        </button>
         <RoleSwitch />
       </div>
     </header>

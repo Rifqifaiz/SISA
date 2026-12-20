@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bar,
@@ -20,6 +20,7 @@ import {
   ClipboardCheck,
   Eye,
   FlaskConical,
+  LogOut,
   QrCode,
   Recycle,
   Scale,
@@ -34,6 +35,7 @@ import { Logo } from '../../components/Logo';
 import { RoleSwitch } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { ModalDialog } from '../../components/ModalDialog';
+import KonsolLoginGate from './KonsolLoginGate';
 import { ATC_RULE_TABLE } from '../../data/atcRules';
 import {
   BASE_DISPOSAL_REASON_COUNTS,
@@ -55,6 +57,8 @@ const REJECTION_REASONS = [
 
 export default function KonsolOperator() {
   const {
+    konsolSession,
+    logoutKonsol,
     claims,
     sealedBags,
     clusters,
@@ -69,8 +73,17 @@ export default function KonsolOperator() {
     showToast,
   } = useSisa();
 
-  const [tab, setTab] = useState<KonsolTab>('operasional');
+  const [tab, setTab] = useState<KonsolTab>(konsolSession?.role === 'regulator' ? 'sinyal' : 'operasional');
   const [atcQuery, setAtcQuery] = useState('');
+
+  // Otomatis arahkan Akses Baca Dinkes/BPOM ke tab Sinyal Dini saat login
+  useEffect(() => {
+    if (konsolSession?.role === 'regulator') {
+      setTab('sinyal');
+    } else if (konsolSession?.role === 'verifikator') {
+      setTab('operasional');
+    }
+  }, [konsolSession?.role]);
 
   // State verifikasi foto
   const [checkedPointVisible, setCheckedPointVisible] = useState<Record<string, boolean>>({});
@@ -171,6 +184,10 @@ export default function KonsolOperator() {
     showToast(`Audit sampel living lab tersimpan · Ketepatan ${pct}%`);
   };
 
+  if (!konsolSession) {
+    return <KonsolLoginGate />;
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
       <DemoBanner wide />
@@ -185,12 +202,13 @@ export default function KonsolOperator() {
                 Konsol Operator &amp; Verifikator Farmasi SISA
               </h1>
               <p className="truncate text-[12px] text-ink-2">
-                Tim Farmasi SISA · Verifikasi foto, rute milk-run B3, &amp; akses baca Dinkes/BPOM
+                {konsolSession.name} · {konsolSession.organization}{' '}
+                {konsolSession.role === 'regulator' ? '(Akses Baca Read-Only)' : '(Verifikator)'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/pbf"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-deep px-3.5 text-[12px] font-semibold text-white transition hover:bg-mid-dark"
@@ -198,6 +216,17 @@ export default function KonsolOperator() {
               <Building2 size={15} className="text-light" aria-hidden="true" />
               Portal PBF
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                logoutKonsol();
+                showToast('Keluar dari sesi Konsol Operator');
+              }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-card px-3.5 text-[12px] font-semibold text-ink-2 transition hover:bg-tint"
+            >
+              <LogOut size={15} aria-hidden="true" />
+              Keluar
+            </button>
             <RoleSwitch label="Ganti peran" />
           </div>
         </div>

@@ -85,6 +85,29 @@ export interface WargaAccount {
   loggedInAt: string;
 }
 
+export interface LokasiSession {
+  staffName: string;
+  pointCode: string;
+  pinCode: string;
+  loggedInAt: string;
+}
+
+export interface KonsolSession {
+  role: 'verifikator' | 'regulator';
+  name: string;
+  email: string;
+  organization: string;
+  loggedInAt: string;
+}
+
+export interface PbfSession {
+  apjName: string;
+  email: string;
+  companyName: string;
+  contractCode: string;
+  loggedInAt: string;
+}
+
 export type ClaimStatus = 'menunggu' | 'disetujui' | 'ditolak';
 
 export interface PointClaim {

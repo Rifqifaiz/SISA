@@ -22,8 +22,11 @@ import {
 import type {
   Compartment,
   DisposalReason,
+  KonsolSession,
   LivingLabAudit,
+  LokasiSession,
   MilkRunCluster,
+  PbfSession,
   PointClaim,
   RedeemedVoucher,
   RiskLevel,
@@ -44,6 +47,14 @@ interface PersistedState {
   version: 2;
   /** Akun simulasi opsional di Web Warga */
   wargaAccount: WargaAccount | null;
+  /** True bila warga memilih "Lanjut Tanpa Login (Mode Cepat)" di pintu masuk Web Warga */
+  wargaGuestEntered: boolean;
+  /** Sesi login terpisah untuk Aplikasi Lokasi (TTK/Apoteker tuan rumah) */
+  lokasiSession: LokasiSession | null;
+  /** Sesi login terpisah untuk Konsol Operator / Akses Baca Dinkes-BPOM */
+  konsolSession: KonsolSession | null;
+  /** Sesi login terpisah untuk Portal Klien PBF (B2B) */
+  pbfSession: PbfSession | null;
   /** Titik dropbox aktif yang dipindai di Web Warga */
   scannedDropbox: ScannedDropbox | null;
   /** Klaim foto Mode Berpoin (antrean + riwayat lintas Warga & Konsol) */
@@ -66,6 +77,10 @@ function createInitialState(): PersistedState {
   return {
     version: 2,
     wargaAccount: null,
+    wargaGuestEntered: false,
+    lokasiSession: null,
+    konsolSession: null,
+    pbfSession: null,
     scannedDropbox: null,
     claims: INITIAL_CLAIMS,
     redeemedVouchers: [],
@@ -99,7 +114,14 @@ type Action =
   | { type: 'hydrate'; state: PersistedState }
   | { type: 'reset' }
   | { type: 'login_warga'; account: WargaAccount }
+  | { type: 'enter_warga_guest' }
   | { type: 'logout_warga' }
+  | { type: 'login_lokasi'; session: LokasiSession }
+  | { type: 'logout_lokasi' }
+  | { type: 'login_konsol'; session: KonsolSession }
+  | { type: 'logout_konsol' }
+  | { type: 'login_pbf'; session: PbfSession }
+  | { type: 'logout_pbf' }
   | { type: 'scan_dropbox'; dropbox: ScannedDropbox }
   | { type: 'submit_claim'; claim: PointClaim }
   | { type: 'approve_claim'; id: string }
@@ -120,9 +142,23 @@ function reducer(state: PersistedState, action: Action): PersistedState {
     case 'reset':
       return createInitialState();
     case 'login_warga':
-      return { ...state, wargaAccount: action.account };
+      return { ...state, wargaAccount: action.account, wargaGuestEntered: true };
+    case 'enter_warga_guest':
+      return { ...state, wargaAccount: null, wargaGuestEntered: true };
     case 'logout_warga':
-      return { ...state, wargaAccount: null };
+      return { ...state, wargaAccount: null, wargaGuestEntered: false };
+    case 'login_lokasi':
+      return { ...state, lokasiSession: action.session, activeLocationCode: action.session.pointCode };
+    case 'logout_lokasi':
+      return { ...state, lokasiSession: null };
+    case 'login_konsol':
+      return { ...state, konsolSession: action.session };
+    case 'logout_konsol':
+      return { ...state, konsolSession: null };
+    case 'login_pbf':
+      return { ...state, pbfSession: action.session };
+    case 'logout_pbf':
+      return { ...state, pbfSession: null };
     case 'scan_dropbox':
       return { ...state, scannedDropbox: action.dropbox };
     case 'submit_claim':
@@ -261,6 +297,10 @@ interface ToastState {
 
 interface SisaContextValue {
   wargaAccount: WargaAccount | null;
+  wargaGuestEntered: boolean;
+  lokasiSession: LokasiSession | null;
+  konsolSession: KonsolSession | null;
+  pbfSession: PbfSession | null;
   scannedDropbox: ScannedDropbox | null;
   claims: PointClaim[];
   redeemedVouchers: RedeemedVoucher[];
@@ -274,7 +314,15 @@ interface SisaContextValue {
   resetDemo: () => void;
   // Warga actions & selectors
   loginWarga: (name: string, email: string) => void;
+  enterWargaGuest: () => void;
   logoutWarga: () => void;
+  // Lokasi, Konsol, PBF auth actions
+  loginLokasi: (input: { staffName: string; pointCode: string; pinCode: string }) => void;
+  logoutLokasi: () => void;
+  loginKonsol: (input: { role: 'verifikator' | 'regulator'; name: string; email: string; organization: string }) => void;
+  logoutKonsol: () => void;
+  loginPbf: (input: { apjName: string; email: string; companyName: string; contractCode: string }) => void;
+  logoutPbf: () => void;
   scanDropboxPoint: (point?: ScannedDropbox) => void;
   getWeeklyClaimsForEmail: (email: string) => PointClaim[];
   wargaPointsBalance: number;
@@ -365,7 +413,58 @@ export function SisaProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const enterWargaGuest = useCallback(() => dispatch({ type: 'enter_warga_guest' }), []);
   const logoutWarga = useCallback(() => dispatch({ type: 'logout_warga' }), []);
+
+  const loginLokasi = useCallback(
+    (input: { staffName: string; pointCode: string; pinCode: string }) => {
+      dispatch({
+        type: 'login_lokasi',
+        session: {
+          staffName: input.staffName.trim() || 'apt. Dimas Pratama, S.Farm.',
+          pointCode: input.pointCode || '#00412',
+          pinCode: input.pinCode.trim() || '0412',
+          loggedInAt: new Date().toISOString(),
+        },
+      });
+    },
+    [],
+  );
+  const logoutLokasi = useCallback(() => dispatch({ type: 'logout_lokasi' }), []);
+
+  const loginKonsol = useCallback(
+    (input: { role: 'verifikator' | 'regulator'; name: string; email: string; organization: string }) => {
+      dispatch({
+        type: 'login_konsol',
+        session: {
+          role: input.role,
+          name: input.name.trim() || (input.role === 'regulator' ? 'Tim Pengawas BPOM/Dinkes' : 'Dionisio Ariel (Verifikator)'),
+          email: input.email.trim().toLowerCase() || (input.role === 'regulator' ? 'pengawas@dinkes-depok.contoh.id' : 'verifikator@sisa.id'),
+          organization: input.organization.trim() || (input.role === 'regulator' ? 'Dinkes Depok / BBPOM' : 'Tim Farmasi SISA'),
+          loggedInAt: new Date().toISOString(),
+        },
+      });
+    },
+    [],
+  );
+  const logoutKonsol = useCallback(() => dispatch({ type: 'logout_konsol' }), []);
+
+  const loginPbf = useCallback(
+    (input: { apjName: string; email: string; companyName: string; contractCode: string }) => {
+      dispatch({
+        type: 'login_pbf',
+        session: {
+          apjName: input.apjName.trim() || 'apt. Hendra Wijaya, S.Farm.',
+          email: input.email.trim().toLowerCase() || 'hendra.apj@pbfmitra-depok.id',
+          companyName: input.companyName.trim() || 'PBF Mitra Cabang Depok',
+          contractCode: input.contractCode.trim().toUpperCase() || 'PBF-DPK-2027',
+          loggedInAt: new Date().toISOString(),
+        },
+      });
+    },
+    [],
+  );
+  const logoutPbf = useCallback(() => dispatch({ type: 'logout_pbf' }), []);
 
   const scanDropboxPoint = useCallback((point?: ScannedDropbox) => {
     dispatch({
@@ -601,6 +700,10 @@ export function SisaProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SisaContextValue>(
     () => ({
       wargaAccount: state.wargaAccount,
+      wargaGuestEntered: state.wargaGuestEntered,
+      lokasiSession: state.lokasiSession,
+      konsolSession: state.konsolSession,
+      pbfSession: state.pbfSession,
       scannedDropbox: state.scannedDropbox,
       claims: state.claims,
       redeemedVouchers: state.redeemedVouchers,
@@ -613,7 +716,14 @@ export function SisaProvider({ children }: { children: ReactNode }) {
       showToast,
       resetDemo,
       loginWarga,
+      enterWargaGuest,
       logoutWarga,
+      loginLokasi,
+      logoutLokasi,
+      loginKonsol,
+      logoutKonsol,
+      loginPbf,
+      logoutPbf,
       scanDropboxPoint,
       getWeeklyClaimsForEmail,
       wargaPointsBalance,
@@ -639,7 +749,14 @@ export function SisaProvider({ children }: { children: ReactNode }) {
       showToast,
       resetDemo,
       loginWarga,
+      enterWargaGuest,
       logoutWarga,
+      loginLokasi,
+      logoutLokasi,
+      loginKonsol,
+      logoutKonsol,
+      loginPbf,
+      logoutPbf,
       scanDropboxPoint,
       getWeeklyClaimsForEmail,
       wargaPointsBalance,
