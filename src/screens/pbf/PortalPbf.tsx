@@ -22,6 +22,7 @@ import {
   LogOut,
   Printer,
   RotateCcw,
+  Route,
   Search,
   ShieldCheck,
   TrendingUp,
@@ -30,6 +31,7 @@ import { Logo } from '../../components/Logo';
 import { RoleSwitch } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { Disclosure } from '../../components/Disclosure';
+import { MilkRunRouteMap } from '../../components/MilkRunRouteMap';
 import { ModalDialog } from '../../components/ModalDialog';
 import PbfLoginGate from './PbfLoginGate';
 import {
@@ -54,6 +56,7 @@ export default function PortalPbf() {
     pbfSession,
     logoutPbf,
     sealedBags,
+    clusters,
     compartmentKg,
     secondarySavingsRp,
     reconcileStats,
@@ -333,6 +336,21 @@ export default function PortalPbf() {
             </Disclosure>
           </div>
         </section>
+
+        {/* Peta Rute Pengambilan Gabungan (Milk-Run B3) untuk PBF */}
+        <Disclosure
+          defaultOpen
+          title="Peta Rute Jemput B3 (Milk-Run)"
+          subtitle="Pengambilan gabungan antar apotek & kampus langsung ke pengelola limbah B3 berizin"
+          badge="3 klaster"
+          icon={
+            <span className="grid h-9 w-9 place-items-center rounded-input bg-tint text-mid">
+              <Route size={18} aria-hidden="true" />
+            </span>
+          }
+        >
+          <MilkRunRouteMap clusters={clusters} heightClass="h-[320px] sm:h-[360px]" />
+        </Disclosure>
 
         {/* Chain of Custody */}
         <section className="card overflow-hidden">

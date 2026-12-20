@@ -32,6 +32,7 @@ import { Logo } from '../../components/Logo';
 import { RoleSwitch } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { Disclosure } from '../../components/Disclosure';
+import { MilkRunRouteMap } from '../../components/MilkRunRouteMap';
 import { ModalDialog } from '../../components/ModalDialog';
 import KonsolLoginGate from './KonsolLoginGate';
 import { ATC_RULE_TABLE } from '../../data/atcRules';
@@ -83,6 +84,7 @@ export default function KonsolOperator() {
   const [rejectTarget, setRejectTarget] = useState<PointClaim | null>(null);
   const [rejectReason, setRejectReason] = useState(REJECTION_REASONS[0]);
   const [reweighInputs, setReweighInputs] = useState<Record<string, string>>({});
+  const [selectedClusterId, setSelectedClusterId] = useState<string>('cls-depok-barat');
 
   const [auditPoint, setAuditPoint] = useState('Klinik Kampus UI (#00413)');
   const [auditCorrect, setAuditCorrect] = useState('46');
@@ -397,15 +399,44 @@ export default function KonsolOperator() {
 
             {/* Kanan: Rute Milk-Run & Rekonsiliasi Berat */}
             <section className="space-y-4 lg:col-span-7">
-              <div className="card space-y-3 p-4">
-                <h2 className="font-heading text-h2 text-deep">Rute Jemput B3 (Milk-Run)</h2>
+              <div className="card space-y-4 p-4">
+                <div>
+                  <h2 className="font-heading text-h2 text-deep">Rute Jemput B3 (Milk-Run)</h2>
+                  <p className="text-[12.5px] text-ink-2">
+                    Jalur pengambilan gabungan antar apotek &amp; kampus langsung ke pengelola limbah B3 berizin.
+                  </p>
+                </div>
+
+                {/* Peta Interaktif Rute Jemput B3 (pin + garis jalur) */}
+                <MilkRunRouteMap
+                  clusters={clusters}
+                  selectedClusterId={selectedClusterId}
+                  onSelectClusterId={setSelectedClusterId}
+                  onScheduleCluster={(clusterId) => {
+                    const cls = clusters.find((c) => c.id === clusterId);
+                    scheduleClusterPickup(clusterId);
+                    showToast(`Rute B3 dijadwalkan: ${cls?.name ?? 'Klaster'}`);
+                  }}
+                />
+
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {clusters.map((cls) => {
                     const extraReady = sealedBags.filter((b) => b.cluster === cls.name && b.stage !== 'selesai').length;
                     const displayReady = cls.readyPointsCount + (extraReady > 0 ? 1 : 0);
+                    const isPicked = selectedClusterId === cls.id;
                     return (
-                      <div key={cls.id} className="flex flex-col justify-between rounded-input border border-line bg-surface p-3.5">
-                        <div>
+                      <div
+                        key={cls.id}
+                        className={cx(
+                          'flex flex-col justify-between rounded-input border bg-surface p-3.5 transition',
+                          isPicked ? 'border-mid ring-1 ring-mid/35' : 'border-line',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClusterId(cls.id)}
+                          className="text-left"
+                        >
                           <div className="flex items-center justify-between gap-1">
                             <p className="font-heading text-[13.5px] font-semibold text-deep">{cls.name}</p>
                             <span
@@ -421,7 +452,7 @@ export default function KonsolOperator() {
                           {cls.manifestCode && (
                             <p className="mt-1 font-mono text-[11.5px] text-ink-2">{cls.manifestCode}</p>
                           )}
-                        </div>
+                        </button>
                         <Button
                           size="sm"
                           variant={cls.status === 'terjadwal' ? 'secondary' : 'primary'}
@@ -429,6 +460,7 @@ export default function KonsolOperator() {
                           className="mt-3"
                           icon={<Truck size={14} />}
                           onClick={() => {
+                            setSelectedClusterId(cls.id);
                             scheduleClusterPickup(cls.id);
                             showToast(`Rute B3 dijadwalkan: ${cls.name}`);
                           }}
