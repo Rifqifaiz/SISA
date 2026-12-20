@@ -2,10 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   AlertTriangle,
-  Award,
   CheckCircle2,
   Clock,
-  Gift,
   LogIn,
   Ticket,
 } from 'lucide-react';
@@ -15,7 +13,7 @@ import { ModalDialog } from '../../components/ModalDialog';
 import { VOUCHER_CATALOG } from '../../data/vouchers';
 import { cx, fmtDateShort } from '../../lib/format';
 import { useSisa } from '../../store/SisaContext';
-import type { RedeemedVoucher } from '../../types';
+import type { RedeemedVoucher, VoucherCatalogItem } from '../../types';
 import { WargaHeader } from './WargaLayout';
 
 export default function WargaPoin() {
@@ -30,9 +28,11 @@ export default function WargaPoin() {
     showToast,
   } = useSisa();
 
+  const [tab, setTab] = useState<'voucher' | 'riwayat'>('voucher');
   const [loginName, setLoginName] = useState('Rani Maharani');
   const [loginEmail, setLoginEmail] = useState('rani.ui@contoh.id');
   const [activeTicket, setActiveTicket] = useState<RedeemedVoucher | null>(null);
+  const [detailVoucher, setDetailVoucher] = useState<VoucherCatalogItem | null>(null);
 
   const myClaims = wargaAccount
     ? claims.filter((c) => c.accountEmail.toLowerCase() === wargaAccount.email.toLowerCase())
@@ -45,103 +45,109 @@ export default function WargaPoin() {
   const handleQuickLogin = (e: FormEvent) => {
     e.preventDefault();
     loginWarga(loginName, loginEmail);
-    showToast(`Masuk sebagai ${loginName.trim() || 'Rani Maharani'} (simulasi)`);
+    showToast(`Masuk sebagai ${loginName.trim() || 'Rani Maharani'}`);
   };
 
   return (
-    <Screen nav="warga" header={<WargaHeader subtitle="Saldo Poin SISA, riwayat, & katalog voucher mitra" />}>
-      <div className="space-y-4 px-4 pb-6 pt-3.5">
+    <Screen nav="warga" header={<WargaHeader subtitle="Poin & Voucher Mitra" />}>
+      <div className="space-y-4 px-4 pb-6 pt-4">
         {!wargaAccount ? (
-          <section className="card space-y-3 p-4">
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-input bg-tint-2 text-mid">
-                <Gift size={20} aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="font-heading text-[15px] font-semibold text-deep">Login Opsional untuk Poin SISA</h2>
-                <p className="text-[12px] text-ink-2">Gunakan akun dummy untuk melihat saldo &amp; menukar voucher.</p>
-              </div>
+          <form onSubmit={handleQuickLogin} className="card space-y-3.5 p-4">
+            <div>
+              <h2 className="font-heading text-[16px] font-semibold text-deep">Masuk untuk Poin SISA</h2>
+              <p className="text-[12.5px] text-ink-2">Lihat saldo poin dan tukar voucher mitra.</p>
             </div>
-            <form onSubmit={handleQuickLogin} className="space-y-2.5">
-              <div>
-                <label htmlFor="poin-name" className="mb-1 block text-[12px] font-medium text-deep">
-                  Nama (simulasi)
-                </label>
-                <input
-                  id="poin-name"
-                  type="text"
-                  required
-                  value={loginName}
-                  onChange={(e) => setLoginName(e.target.value)}
-                  className="input"
-                />
-              </div>
-              <div>
-                <label htmlFor="poin-email" className="mb-1 block text-[12px] font-medium text-deep">
-                  Email (dummy)
-                </label>
-                <input
-                  id="poin-email"
-                  type="email"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="input"
-                />
-              </div>
-              <Button type="submit" variant="gradient" block icon={<LogIn size={16} />}>
-                Masuk &amp; Lihat Saldo Poin
-              </Button>
-            </form>
-          </section>
+            <div>
+              <label htmlFor="poin-name" className="mb-1 block text-[13px] font-medium text-deep">
+                Nama
+              </label>
+              <input
+                id="poin-name"
+                type="text"
+                required
+                value={loginName}
+                onChange={(e) => setLoginName(e.target.value)}
+                className="input"
+              />
+            </div>
+            <div>
+              <label htmlFor="poin-email" className="mb-1 block text-[13px] font-medium text-deep">
+                Email (dummy)
+              </label>
+              <input
+                id="poin-email"
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                className="input"
+              />
+            </div>
+            <Button type="submit" variant="gradient" block icon={<LogIn size={16} />}>
+              Masuk
+            </Button>
+          </form>
         ) : (
-          /* Kartu Saldo */
           <section className="rounded-card bg-sisa-grad p-4 text-white shadow-card">
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-[11px] text-white/80">Saldo Poin SISA · {wargaAccount.name}</p>
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="font-heading text-[34px] font-bold leading-9">{wargaPointsBalance}</span>
+                <p className="text-[12px] text-white/80">Saldo Poin SISA</p>
+                <div className="mt-0.5 flex items-baseline gap-1.5">
+                  <span className="font-heading text-[32px] font-bold leading-9">{wargaPointsBalance}</span>
                   <span className="text-small text-white/90">poin</span>
                 </div>
               </div>
-              <span className="glass inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold">
-                <Award size={13} className="text-light" aria-hidden="true" />
-                Klaim minggu ini: {weeklyUsed}/1
+              <span className="glass rounded-full px-3 py-1 text-[11.5px] font-semibold">
+                Minggu ini: {weeklyUsed}/1
               </span>
             </div>
-            <p className="mt-2.5 text-[11px] text-white/85">
-              +20 poin per transaksi terverifikasi tim farmasi (maks. 1×/minggu). Voucher dibiayai mitra.
-            </p>
           </section>
         )}
 
-        {/* Katalog Voucher Mitra */}
-        <section className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-heading text-[16px] font-semibold text-deep">Katalog Voucher Mitra</h2>
-            <span className="text-[11px] font-medium text-mid">Voucher dibiayai mitra.</span>
-          </div>
+        {/* Sub-tab rapi: Voucher vs Riwayat */}
+        <div role="tablist" aria-label="Menu Poin" className="grid grid-cols-2 gap-1.5 rounded-btn bg-tint p-1">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'voucher'}
+            onClick={() => setTab('voucher')}
+            className={cx(
+              'min-h-[44px] rounded-input text-[13px] font-semibold transition',
+              tab === 'voucher' ? 'bg-card text-deep shadow-card' : 'text-ink-2',
+            )}
+          >
+            Voucher Mitra
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'riwayat'}
+            onClick={() => setTab('riwayat')}
+            className={cx(
+              'min-h-[44px] rounded-input text-[13px] font-semibold transition',
+              tab === 'riwayat' ? 'bg-card text-deep shadow-card' : 'text-ink-2',
+            )}
+          >
+            Riwayat ({myClaims.length + myVouchers.length})
+          </button>
+        </div>
 
-          {VOUCHER_CATALOG.map((item) => {
-            const canRedeem = Boolean(wargaAccount) && wargaPointsBalance >= item.cost;
-            return (
-              <article key={item.id} className="card p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-mid">
-                      {item.category}
-                    </span>
-                    <h3 className="mt-1 font-heading text-[14px] font-semibold text-deep">{item.title}</h3>
-                    <p className="text-[11px] font-medium text-ink-2">{item.partner}</p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-deep px-2.5 py-1 text-[11px] font-bold text-light">
-                    {item.cost} poin
-                  </span>
-                </div>
-                <p className="mt-1.5 text-[12px] text-ink-2">{item.description}</p>
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] italic text-ink-2">{item.note}</span>
+        {tab === 'voucher' ? (
+          <section className="space-y-2.5">
+            {VOUCHER_CATALOG.map((item) => {
+              const canRedeem = Boolean(wargaAccount) && wargaPointsBalance >= item.cost;
+              return (
+                <article key={item.id} className="card flex items-center gap-3 p-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setDetailVoucher(item)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <h3 className="truncate font-heading text-[14px] font-semibold text-deep">{item.title}</h3>
+                    <p className="truncate text-[12px] text-ink-2">
+                      {item.partner} · <b className="text-mid">{item.cost} poin</b>
+                    </p>
+                  </button>
                   <Button
                     size="sm"
                     variant={canRedeem ? 'primary' : 'secondary'}
@@ -159,95 +165,101 @@ export default function WargaPoin() {
                   >
                     Tukar
                   </Button>
-                </div>
-              </article>
-            );
-          })}
-        </section>
-
-        {/* Tiket Voucher Saya */}
-        {myVouchers.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="font-heading text-[15px] font-semibold text-deep">Voucher Aktif Saya</h2>
-            {myVouchers.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => setActiveTicket(v)}
-                className="card flex w-full items-center justify-between gap-3 p-3 text-left transition hover:border-mid"
-              >
-                <div className="min-w-0">
-                  <p className="font-mono text-[12px] font-bold text-mid">{v.code}</p>
-                  <p className="truncate text-[13px] font-semibold text-deep">{v.title}</p>
-                  <p className="text-[11px] text-ink-2">Ditukar {fmtDateShort(v.redeemedAt)} · Voucher dibiayai mitra.</p>
-                </div>
-                <span className="shrink-0 rounded-btn bg-tint px-2.5 py-1.5 text-[11px] font-semibold text-mid">
-                  Buka QR
-                </span>
-              </button>
-            ))}
+                </article>
+              );
+            })}
+            <p className="text-center text-[12px] text-ink-2">Voucher dibiayai mitra.</p>
           </section>
-        )}
+        ) : (
+          <div className="space-y-3">
+            {myVouchers.length > 0 && (
+              <section className="space-y-2">
+                <h2 className="px-0.5 font-heading text-[14px] font-semibold text-deep">Voucher Saya</h2>
+                {myVouchers.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setActiveTicket(v)}
+                    className="card flex w-full items-center justify-between gap-3 p-3.5 text-left hover:border-mid"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-semibold text-deep">{v.title}</p>
+                      <p className="font-mono text-[12px] font-semibold text-mid">{v.code}</p>
+                    </div>
+                    <span className="shrink-0 rounded-btn bg-tint px-3 py-1.5 text-[12px] font-semibold text-mid">
+                      Buka QR
+                    </span>
+                  </button>
+                ))}
+              </section>
+            )}
 
-        {/* Riwayat Klaim Verifikasi */}
-        {wargaAccount && (
-          <section className="space-y-2">
-            <h2 className="font-heading text-[15px] font-semibold text-deep">Riwayat Klaim &amp; Verifikasi</h2>
-            {myClaims.length === 0 ? (
-              <p className="card p-3.5 text-small text-ink-2">
-                Belum ada riwayat klaim. Kirim foto kemasan di depan dropbox melalui tab <b>Buang → Mode Berpoin</b>.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {myClaims.map((c) => (
-                  <article key={c.id} className="card flex items-start gap-3 p-3">
+            <section className="space-y-2">
+              <h2 className="px-0.5 font-heading text-[14px] font-semibold text-deep">Riwayat Klaim</h2>
+              {myClaims.length === 0 ? (
+                <p className="card p-4 text-center text-small text-ink-2">
+                  Belum ada riwayat klaim poin.
+                </p>
+              ) : (
+                myClaims.map((c) => (
+                  <article key={c.id} className="card flex items-center gap-3 p-3.5">
                     <img
                       src={c.photoUrl}
                       alt={c.photoLabel}
-                      className="h-12 w-12 shrink-0 rounded-input border border-line bg-white object-contain p-0.5"
+                      className="h-11 w-11 shrink-0 rounded-input border border-line bg-white object-contain p-0.5"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <p className="text-[13px] font-semibold text-deep">{c.aiDetectedDrug}</p>
-                        <span
-                          className={cx(
-                            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                            c.status === 'disetujui'
-                              ? 'bg-compC-bg text-ok'
-                              : c.status === 'ditolak'
-                                ? 'bg-compA-bg text-compA'
-                                : 'bg-warn-bg text-warn',
-                          )}
-                        >
-                          {c.status === 'disetujui' && <CheckCircle2 size={11} aria-hidden="true" />}
-                          {c.status === 'menunggu' && <Clock size={11} aria-hidden="true" />}
-                          {c.status === 'ditolak' && <AlertTriangle size={11} aria-hidden="true" />}
-                          {c.status === 'disetujui'
-                            ? 'Terverifikasi, +20 poin'
-                            : c.status === 'ditolak'
-                              ? 'Ditolak'
-                              : 'Menunggu verifikasi (maks. 1x24 jam)'}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-ink-2">
-                        Titik {c.pointCode} · Komp. {c.compartment} · {fmtDateShort(c.submittedAt)}
+                      <p className="truncate text-[13.5px] font-semibold text-deep">{c.aiDetectedDrug}</p>
+                      <p className="text-[12px] text-ink-2">
+                        Komp. {c.compartment} · {fmtDateShort(c.submittedAt)}
                       </p>
-                      {c.rejectionReason && (
-                        <p className="mt-0.5 text-[11px] text-compA">Alasan: {c.rejectionReason}</p>
-                      )}
                     </div>
+                    <span
+                      className={cx(
+                        'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                        c.status === 'disetujui'
+                          ? 'bg-compC-bg text-ok'
+                          : c.status === 'ditolak'
+                            ? 'bg-compA-bg text-compA'
+                            : 'bg-warn-bg text-warn',
+                      )}
+                    >
+                      {c.status === 'disetujui' && <CheckCircle2 size={12} aria-hidden="true" />}
+                      {c.status === 'menunggu' && <Clock size={12} aria-hidden="true" />}
+                      {c.status === 'ditolak' && <AlertTriangle size={12} aria-hidden="true" />}
+                      {c.status === 'disetujui' ? '+20 poin' : c.status === 'ditolak' ? 'Ditolak' : 'Menunggu'}
+                    </span>
                   </article>
-                ))}
-              </div>
-            )}
-          </section>
+                ))
+              )}
+            </section>
+          </div>
         )}
       </div>
 
+      {/* Modal Detail Voucher saat diketuk */}
+      <ModalDialog
+        open={Boolean(detailVoucher)}
+        title={detailVoucher?.title ?? ''}
+        subtitle={detailVoucher ? `${detailVoucher.partner} · ${detailVoucher.category}` : undefined}
+        onClose={() => setDetailVoucher(null)}
+      >
+        {detailVoucher && (
+          <div className="space-y-3 text-[13px] text-ink-2">
+            <p className="text-deep">{detailVoucher.description}</p>
+            <p className="text-[12px] italic">{detailVoucher.note}</p>
+            <Button variant="secondary" size="sm" block onClick={() => setDetailVoucher(null)}>
+              Tutup
+            </Button>
+          </div>
+        )}
+      </ModalDialog>
+
+      {/* Modal QR Voucher Aktif */}
       <ModalDialog
         open={Boolean(activeTicket)}
         title="Voucher Mitra SISA"
-        subtitle="Tunjukkan QR ini di kasir kantin, koperasi, atau apotek mitra."
+        subtitle="Tunjukkan QR di kasir mitra."
         onClose={() => setActiveTicket(null)}
       >
         {activeTicket && (
@@ -263,9 +275,7 @@ export default function WargaPoin() {
               />
             </div>
             <p className="mt-3 font-mono text-[20px] font-bold tracking-[2px] text-deep">{activeTicket.code}</p>
-            <p className="mt-1 text-[11px] text-ink-2">
-              Voucher dibiayai mitra · Khusus produk non-obat keras (data simulasi).
-            </p>
+            <p className="mt-1 text-[12px] text-ink-2">Voucher dibiayai mitra.</p>
             <Button variant="secondary" size="sm" block className="mt-4" onClick={() => setActiveTicket(null)}>
               Tutup
             </Button>

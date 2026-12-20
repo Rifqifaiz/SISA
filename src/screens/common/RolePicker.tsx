@@ -18,9 +18,8 @@ import { useSisa } from '../../store/SisaContext';
 
 interface RoleOption {
   title: string;
-  desc: string;
+  shortHint: string;
   to: string;
-  badge: string;
   highlight?: boolean;
   Icon: LucideIcon;
 }
@@ -29,30 +28,26 @@ interface RoleOption {
 const ROLES: RoleOption[] = [
   {
     title: 'Web Warga & Mahasiswa (tanpa instal, login opsional)',
-    desc: 'Buang obat sisa lewat QR, deteksi obat pakai kamera, peta dropbox, edukasi AMR, & Poin SISA.',
+    shortHint: 'Buang obat, deteksi kamera, peta & poin',
     to: '/warga',
-    badge: '1 · Setor Mandiri',
     Icon: QrCode,
   },
   {
     title: 'Aplikasi Lokasi (apotek & klinik kampus)',
-    desc: 'Pantau isi kotak A/B/C, segel & timbang <1 menit, lalu tanda tangan serah terima.',
+    shortHint: 'Isi kotak, segel < 1 menit & serah terima',
     to: '/lokasi',
-    badge: '2 · Tuan Rumah',
     Icon: Store,
   },
   {
     title: 'Konsol Operator & Verifikator Farmasi SISA (+ akses baca Dinkes/BPOM)',
-    desc: 'Verifikasi foto ATC, audit living lab, rute jemput B3, & sinyal dini anonim.',
+    shortHint: 'Verifikasi ATC, rute B3 & sinyal dini',
     to: '/konsol',
-    badge: '3 · Operator & Regulator',
     Icon: ShieldCheck,
   },
   {
     title: 'Portal PBF (produk utama yang dibayar)',
-    desc: 'Ringkasan 10 titik aktif, chain of custody, & Laporan Triwulan Maturitas BPOM.',
+    shortHint: 'Chain of custody & Laporan Maturitas BPOM',
     to: '/pbf',
-    badge: '4 · Produk Utama B2B',
     highlight: true,
     Icon: Building2,
   },
@@ -71,97 +66,80 @@ export default function RolePicker() {
   } = useSisa();
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const authStatusFor = (to: string): { label: string; active: boolean } => {
-    if (to === '/warga') {
-      return wargaAccount
-        ? { label: `Aktif: ${wargaAccount.name.split(' ')[0]}`, active: true }
-        : wargaGuestEntered
-          ? { label: 'Aktif: Mode Cepat', active: true }
-          : { label: 'Login Opsional / Tanpa Login', active: false };
-    }
-    if (to === '/lokasi') {
-      return lokasiSession
-        ? { label: `Aktif: ${lokasiSession.pointCode}`, active: true }
-        : { label: 'Login Petugas Lokasi', active: false };
-    }
-    if (to === '/konsol') {
-      return konsolSession
-        ? { label: `Aktif: ${konsolSession.role === 'regulator' ? 'Dinkes/BPOM' : 'Verifikator'}`, active: true }
-        : { label: 'Login Verifikator / BPOM', active: false };
-    }
-    return pbfSession
-      ? { label: `Aktif: ${pbfSession.contractCode}`, active: true }
-      : { label: 'Login Klien PBF', active: false };
+  const isRoleActive = (to: string): boolean => {
+    if (to === '/warga') return Boolean(wargaAccount || wargaGuestEntered);
+    if (to === '/lokasi') return Boolean(lokasiSession);
+    if (to === '/konsol') return Boolean(konsolSession);
+    return Boolean(pbfSession);
   };
 
   return (
     <Screen>
+      {/* Header rata & bersih tanpa teks berlebih */}
       <section className="bg-sisa-grad px-6 pb-6 pt-7 text-white">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           <Logo size={46} variant="glass" />
           <div>
-            <p className="font-heading text-[21px] font-bold leading-7 tracking-[1px]">SISA</p>
-            <p className="text-[12px] text-white/85">Sistem Inteligensi Sampah Adaptif</p>
+            <p className="font-heading text-[22px] font-bold leading-7 tracking-[1px]">SISA</p>
+            <p className="text-[12.5px] text-white/85">Sistem Inteligensi Sampah Adaptif</p>
           </div>
         </div>
-        <p className="mt-4 font-heading text-[16px] font-semibold leading-6">
+        <p className="mt-4 font-heading text-[16px] font-semibold leading-6 text-white">
           “Cegah, pilah, olah. Jangan bakar datanya.”
-        </p>
-        <p className="mt-1 text-[12px] text-white/85">
-          Platform Web SISA + Dropbox Rangka Besi dalam Paket ABSO Terkelola untuk PBF.
         </p>
       </section>
 
-      <div className="px-4 pb-7 pt-5">
-        <h1 className="text-h1 text-deep">Masuk sebagai</h1>
-        <p className="mt-0.5 text-small text-ink-2">Satu platform, empat permukaan pengguna.</p>
+      <div className="px-4 pb-8 pt-6">
+        <div className="mb-4 flex items-baseline justify-between">
+          <h1 className="text-h1 text-deep">Masuk sebagai</h1>
+          <span className="text-[12px] text-ink-3">4 permukaan</span>
+        </div>
 
-        <div className="mt-3.5 space-y-2.5">
-          {ROLES.map(({ title, desc, to, badge, highlight, Icon }, idx) => {
-            const auth = authStatusFor(to);
+        <div className="space-y-3">
+          {ROLES.map(({ title, shortHint, to, highlight, Icon }, idx) => {
+            const active = isRoleActive(to);
             return (
               <button
                 key={title}
                 type="button"
                 onClick={() => nav(to)}
-                style={{ animationDelay: `${40 + idx * 55}ms` }}
-                className={`card sisa-rise flex w-full items-start gap-3.5 p-3.5 text-left transition duration-200 hover:border-mid/60 active:scale-[0.99] ${
-                  highlight ? 'border-mid/50 bg-gradient-to-br from-white to-tint/70 ring-1 ring-mid/20' : ''
+                style={{ animationDelay: `${30 + idx * 45}ms` }}
+                className={`card sisa-rise flex w-full items-center gap-3.5 p-4 text-left transition duration-200 hover:border-mid/60 active:scale-[0.99] ${
+                  highlight ? 'border-mid/45 bg-gradient-to-br from-white to-tint/60' : ''
                 }`}
               >
                 <span
-                  className={`mt-0.5 grid h-12 w-12 shrink-0 place-items-center rounded-card ${
-                    highlight ? 'bg-deep text-light' : 'bg-tint-2 text-mid'
+                  className={`grid h-12 w-12 shrink-0 place-items-center rounded-card ${
+                    highlight ? 'bg-deep text-light' : 'bg-tint text-mid'
                   }`}
                 >
-                  <Icon size={23} strokeWidth={2} aria-hidden="true" />
+                  <Icon size={22} strokeWidth={2} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-block rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-mid">
-                      {badge}
-                    </span>
-                    <span
-                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        auth.active ? 'bg-compC-bg text-ok' : 'bg-surface text-ink-2 ring-1 ring-inset ring-line'
-                      }`}
-                    >
-                      {auth.label}
-                    </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-heading text-[14px] font-semibold leading-5 text-deep">{title}</span>
                   </span>
-                  <span className="mt-1 block font-heading text-[14px] font-semibold leading-5 text-deep">{title}</span>
-                  <span className="mt-1 block text-[12px] leading-[17px] text-ink-2">{desc}</span>
+                  <span className="mt-1 flex items-center gap-2 text-[12px] text-ink-2">
+                    {active && (
+                      <span
+                        className="inline-block h-2 w-2 shrink-0 rounded-full bg-ok"
+                        title="Sesi aktif"
+                        aria-label="Sesi aktif"
+                      />
+                    )}
+                    <span className="truncate">{shortHint}</span>
+                  </span>
                 </span>
-                <ChevronRight size={20} className="mt-3 shrink-0 text-ink-3" strokeWidth={2} aria-hidden="true" />
+                <ChevronRight size={19} className="shrink-0 text-ink-3" strokeWidth={2} aria-hidden="true" />
               </button>
             );
           })}
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2.5">
+        <div className="mt-6 grid grid-cols-2 gap-3">
           <Link
             to="/tentang"
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-btn border border-line bg-card px-3 text-[13px] font-semibold text-mid transition hover:bg-tint"
+            className="flex min-h-[46px] items-center justify-center gap-2 rounded-btn border border-line bg-card px-3 text-[13px] font-semibold text-mid transition hover:bg-tint"
           >
             <Info size={16} aria-hidden="true" />
             Tentang SISA
@@ -169,29 +147,21 @@ export default function RolePicker() {
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-btn border border-line bg-card px-3 text-[13px] font-semibold text-ink-2 transition hover:bg-tint"
+            className="flex min-h-[46px] items-center justify-center gap-2 rounded-btn border border-line bg-card px-3 text-[13px] font-semibold text-ink-2 transition hover:bg-tint"
           >
             <RotateCcw size={15} aria-hidden="true" />
-            Reset data demo
+            Reset demo
           </button>
         </div>
-
-        <p className="mt-4 text-center text-[11px] font-medium text-ink-3">
-          Prototipe · Data simulasi
-        </p>
       </div>
 
       <ModalDialog
         open={confirmReset}
         title="Reset data demo?"
-        subtitle="Kembalikan seluruh simulasi lintas permukaan ke kondisi awal."
+        subtitle="Semua data simulasi dikembalikan ke kondisi awal."
         onClose={() => setConfirmReset(false)}
       >
-        <p className="text-small text-ink-2">
-          Klaim poin, segel kantong baru, tanda tangan serah terima, dan jadwal rute buatan demo akan dihapus lalu
-          dikembalikan ke data simulasi awal.
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div className="mt-2 grid grid-cols-2 gap-2.5">
           <Button variant="secondary" size="sm" autoFocus onClick={() => setConfirmReset(false)}>
             Batal
           </Button>

@@ -1,24 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Eye, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, Eye, LogIn, ShieldCheck } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { Button } from '../../components/Button';
 import { cx } from '../../lib/format';
 import { useSisa } from '../../store/SisaContext';
 
-/** Pintu masuk khusus Permukaan 3: Konsol Operator & Verifikator Farmasi SISA (+ Akses Baca Dinkes/BPOM). */
+/** Pintu masuk khusus Permukaan 3: Konsol Operator & Akses Baca Dinkes/BPOM (ringkas & rapi). */
 export default function KonsolLoginGate() {
   const { loginKonsol, showToast } = useSisa();
   const [role, setRole] = useState<'verifikator' | 'regulator'>('verifikator');
 
-  // Kredensial simulasi Verifikator Farmasi SISA
   const [verName, setVerName] = useState('Dionisio Ariel (Verifikator Farmasi)');
   const [verEmail, setVerEmail] = useState('verifikator.farmasi@sisa.id');
   const [verCode, setVerCode] = useState('SISA-VER-2027');
 
-  // Kredensial simulasi Akses Baca Dinkes / BPOM
   const [regName, setRegName] = useState('Tim Pengawas Mutu & Distribusi');
-  const [regOrg, setRegOrg] = useState('Dinas Kesehatan Kota Depok / BBPOM (Simulasi)');
+  const [regOrg, setRegOrg] = useState('Dinas Kesehatan Kota Depok / BBPOM');
   const [regCode, setRegCode] = useState('READ-BPOM-2027');
 
   const handleSubmit = (e: FormEvent) => {
@@ -30,7 +28,7 @@ export default function KonsolLoginGate() {
         email: verEmail,
         organization: 'Tim Farmasi SISA',
       });
-      showToast('Masuk Konsol Operator sebagai Verifikator Farmasi SISA');
+      showToast('Masuk sebagai Verifikator Farmasi SISA');
     } else {
       loginKonsol({
         role: 'regulator',
@@ -38,42 +36,31 @@ export default function KonsolLoginGate() {
         email: 'pengawas@dinkes-bpom.contoh.id',
         organization: regOrg,
       });
-      showToast('Masuk sebagai Akses Baca Dinkes / BPOM (Read-Only)');
+      showToast('Masuk sebagai Akses Baca Dinkes / BPOM');
     }
   };
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-8">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-8">
         <Link
           to="/peran"
           className="mb-4 inline-flex min-h-[40px] items-center gap-1 self-start rounded-full px-2 text-[13px] font-semibold text-mid hover:bg-tint"
         >
           <ChevronLeft size={18} aria-hidden="true" />
-          Kembali ke Pilih Peran
+          Kembali
         </Link>
 
         <div className="card overflow-hidden">
-          <div className="bg-gradient-to-r from-deep to-mid p-5 text-white">
-            <div className="flex items-center gap-3">
-              <Logo size={42} variant="glass" />
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.7px] text-light">
-                  3 · Konsol Internal &amp; Regulator
-                </p>
-                <h1 className="font-heading text-[18px] font-bold leading-snug">
-                  Login Konsol Operator &amp; Verifikator SISA
-                </h1>
-              </div>
+          <div className="flex items-center gap-3 bg-gradient-to-r from-deep to-mid p-5 text-white">
+            <Logo size={42} variant="glass" />
+            <div>
+              <h1 className="font-heading text-[18px] font-bold">Konsol Operator SISA</h1>
+              <p className="text-[12.5px] text-white/85">Verifikator Farmasi &amp; Akses Baca BPOM</p>
             </div>
-            <p className="mt-2 text-[12px] text-white/85">
-              Pilih jenis akses: Verifikator Farmasi SISA (akses penuh operasional) atau Akses Baca Dinkes/BPOM
-              (read-only sinyal dini anonim).
-            </p>
           </div>
 
-          <div className="p-5">
-            {/* Switcher 2 jenis login di Permukaan 3 */}
+          <div className="space-y-4 p-5">
             <div role="tablist" aria-label="Pilih tipe akses konsol" className="grid grid-cols-2 gap-1.5 rounded-btn bg-tint p-1">
               <button
                 type="button"
@@ -81,12 +68,12 @@ export default function KonsolLoginGate() {
                 aria-selected={role === 'verifikator'}
                 onClick={() => setRole('verifikator')}
                 className={cx(
-                  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-input px-2 text-[12px] font-semibold transition',
+                  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-input px-2 text-[12.5px] font-semibold transition',
                   role === 'verifikator' ? 'bg-card text-deep shadow-card' : 'text-ink-2',
                 )}
               >
                 <ShieldCheck size={15} className="text-mid" aria-hidden="true" />
-                Verifikator SISA
+                Verifikator
               </button>
               <button
                 type="button"
@@ -94,26 +81,21 @@ export default function KonsolLoginGate() {
                 aria-selected={role === 'regulator'}
                 onClick={() => setRole('regulator')}
                 className={cx(
-                  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-input px-2 text-[12px] font-semibold transition',
+                  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-input px-2 text-[12.5px] font-semibold transition',
                   role === 'regulator' ? 'bg-card text-deep shadow-card' : 'text-ink-2',
                 )}
               >
                 <Eye size={15} className="text-mid" aria-hidden="true" />
-                Akses Baca BPOM/Dinkes
+                BPOM / Dinkes
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-              <div className="flex items-center gap-2 rounded-input bg-surface px-3 py-2 text-[12px] text-ink-2">
-                <KeyRound size={14} className="shrink-0 text-mid" aria-hidden="true" />
-                <span>Kredensial demo sudah diisi otomatis · klik tombol Masuk di bawah.</span>
-              </div>
-
+            <form onSubmit={handleSubmit} className="space-y-3.5">
               {role === 'verifikator' ? (
                 <>
                   <div>
-                    <label htmlFor="k-ver-name" className="mb-1 block text-[12px] font-semibold text-deep">
-                      Nama Verifikator Farmasi
+                    <label htmlFor="k-ver-name" className="mb-1 block text-[13px] font-medium text-deep">
+                      Nama Verifikator
                     </label>
                     <input
                       id="k-ver-name"
@@ -125,7 +107,7 @@ export default function KonsolLoginGate() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="k-ver-email" className="mb-1 block text-[12px] font-semibold text-deep">
+                    <label htmlFor="k-ver-email" className="mb-1 block text-[13px] font-medium text-deep">
                       Email Tim SISA
                     </label>
                     <input
@@ -138,8 +120,8 @@ export default function KonsolLoginGate() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="k-ver-code" className="mb-1 block text-[12px] font-semibold text-deep">
-                      Kode Otorisasi Verifikator
+                    <label htmlFor="k-ver-code" className="mb-1 block text-[13px] font-medium text-deep">
+                      Kode Otorisasi
                     </label>
                     <input
                       id="k-ver-code"
@@ -154,8 +136,8 @@ export default function KonsolLoginGate() {
               ) : (
                 <>
                   <div>
-                    <label htmlFor="k-reg-org" className="mb-1 block text-[12px] font-semibold text-deep">
-                      Instansi Regulator
+                    <label htmlFor="k-reg-org" className="mb-1 block text-[13px] font-medium text-deep">
+                      Instansi
                     </label>
                     <input
                       id="k-reg-org"
@@ -167,8 +149,8 @@ export default function KonsolLoginGate() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="k-reg-name" className="mb-1 block text-[12px] font-semibold text-deep">
-                      Unit / Petugas Pembaca
+                    <label htmlFor="k-reg-name" className="mb-1 block text-[13px] font-medium text-deep">
+                      Unit Pembaca
                     </label>
                     <input
                       id="k-reg-name"
@@ -180,8 +162,8 @@ export default function KonsolLoginGate() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="k-reg-code" className="mb-1 block text-[12px] font-semibold text-deep">
-                      Token Akses Baca (Read-Only)
+                    <label htmlFor="k-reg-code" className="mb-1 block text-[13px] font-medium text-deep">
+                      Token Akses Baca
                     </label>
                     <input
                       id="k-reg-code"
@@ -196,9 +178,7 @@ export default function KonsolLoginGate() {
               )}
 
               <Button type="submit" variant="gradient" block icon={<LogIn size={17} />}>
-                {role === 'verifikator'
-                  ? 'Masuk sebagai Verifikator Farmasi SISA'
-                  : 'Masuk sebagai Akses Baca Dinkes / BPOM'}
+                {role === 'verifikator' ? 'Masuk Konsol Operator' : 'Masuk Akses Baca BPOM'}
               </Button>
             </form>
           </div>

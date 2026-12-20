@@ -24,17 +24,13 @@ export default function LokasiSegel() {
   const [savedBag, setSavedBag] = useState<SealedBag | null>(null);
   const [weightError, setWeightError] = useState<string | null>(null);
 
-  // Perbarui saran nomor segel otomatis saat lokasi atau kompartemen berubah
   useEffect(() => {
     setSealNumber(suggestNextSealNumber(activeLocationCode, compartment));
   }, [activeLocationCode, compartment, suggestNextSealNumber]);
 
-  // Stopwatch langsung berjalan untuk memantau target < 60 detik
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => {
-      setElapsedSec((s) => s + 1);
-    }, 1000);
+    const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
     return () => window.clearInterval(id);
   }, [running]);
 
@@ -43,7 +39,7 @@ export default function LokasiSegel() {
     setWeightError(null);
     const weight = parseDecimalInput(weightInput);
     if (!Number.isFinite(weight) || weight <= 0 || weight > 50) {
-      setWeightError('Masukkan berat valid antara 0,1 sampai 50 kg (dari timbangan gantung).');
+      setWeightError('Masukkan berat valid antara 0,1 sampai 50 kg.');
       return;
     }
 
@@ -58,7 +54,7 @@ export default function LokasiSegel() {
 
     setRunning(false);
     setSavedBag(bag);
-    showToast(`Segel ${bag.sealNumber} (${fmtKg(bag.locationWeightKg, 1)}) tersimpan dalam ${duration} detik!`);
+    showToast(`Segel ${bag.sealNumber} tersimpan (${duration} detik)`);
   };
 
   const resetForNext = () => {
@@ -72,39 +68,27 @@ export default function LokasiSegel() {
 
   return (
     <Screen nav="lokasi" header={<LokasiHeader />}>
-      <div className="space-y-3.5 px-4 pb-6 pt-3.5">
+      <div className="space-y-4 px-4 pb-6 pt-4">
         {/* Stopwatch Target < 60 detik */}
         <section
           className={cx(
-            'card flex items-center justify-between gap-3 p-3.5',
-            underTarget ? 'border-ok/40 bg-compC-bg/50' : 'border-warn/50 bg-warn-bg',
+            'card flex items-center justify-between gap-3 px-4 py-3',
+            underTarget ? 'border-ok/35 bg-compC-bg/45' : 'border-warn/50 bg-warn-bg',
           )}
         >
-          <div className="flex items-center gap-2.5">
-            <span
-              className={cx(
-                'grid h-10 w-10 shrink-0 place-items-center rounded-input text-white',
-                underTarget ? 'bg-ok' : 'bg-warn',
-              )}
-            >
+          <div className="flex items-center gap-3">
+            <span className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-input text-white', underTarget ? 'bg-ok' : 'bg-warn')}>
               <Timer size={20} aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-ink-2">
-                Durasi Segel &amp; Timbang
+              <p className="font-mono text-[22px] font-bold leading-6 text-deep">{formatStopwatch(elapsedSec)}</p>
+              <p className={cx('text-[12px] font-semibold', underTarget ? 'text-ok' : 'text-warn')}>
+                {underTarget ? 'Target < 60 detik ✓' : 'Melebihi 60 detik'}
               </p>
-              <div className="flex items-baseline gap-2">
-                <span className="font-mono text-[22px] font-bold leading-6 text-deep">
-                  {formatStopwatch(elapsedSec)}
-                </span>
-                <span className={cx('text-[11px] font-semibold', underTarget ? 'text-ok' : 'text-warn')}>
-                  {underTarget ? 'Target < 60 detik ✓' : 'Melebihi 60 detik'}
-                </span>
-              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setRunning((r) => !r)}
@@ -128,15 +112,14 @@ export default function LokasiSegel() {
         </section>
 
         {savedBag ? (
-          <section className="card space-y-3.5 p-5 text-center animate-pop">
+          <section className="card space-y-4 p-5 text-center animate-pop">
             <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-compC-bg text-ok">
-              <CheckCircle2 size={32} aria-hidden="true" />
+              <CheckCircle2 size={30} aria-hidden="true" />
             </span>
             <div>
-              <h2 className="font-heading text-h1 text-deep">Kantong Bersegel Tersimpan</h2>
+              <h2 className="font-heading text-h1 text-deep">Segel Tersimpan</h2>
               <p className="mt-1 text-small text-ink-2">
-                Tercatat dalam <b className="text-ok">{savedBag.durationSeconds} detik</b>{' '}
-                {savedBag.durationSeconds < 60 ? '(memenuhi target < 60 detik)' : ''}
+                Selesai dalam <b className="text-ok">{savedBag.durationSeconds} detik</b>
               </p>
             </div>
             <div className="divide-y divide-line rounded-input border border-line bg-surface text-left text-[13px]">
@@ -146,25 +129,17 @@ export default function LokasiSegel() {
               </div>
               <div className="flex justify-between px-3.5 py-2.5">
                 <span className="text-ink-2">Kompartemen</span>
-                <span className="font-semibold text-deep">
-                  {savedBag.compartment} · {COMPARTMENTS[savedBag.compartment].shortName}
-                </span>
+                <span className="font-semibold text-deep">Kompartemen {savedBag.compartment}</span>
               </div>
               <div className="flex justify-between px-3.5 py-2.5">
-                <span className="text-ink-2">Berat di lokasi</span>
+                <span className="text-ink-2">Berat lokasi</span>
                 <span className="font-bold text-mid">{fmtKg(savedBag.locationWeightKg, 1)}</span>
-              </div>
-              <div className="flex justify-between px-3.5 py-2.5">
-                <span className="text-ink-2">Status</span>
-                <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-mid">
-                  Siap jemput
-                </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2">
+            <div className="space-y-2">
               <Button variant="gradient" block icon={<ArrowRight size={17} />} onClick={() => nav('/lokasi/serah')}>
-                Lanjut Serah Terima &amp; Tanda Tangan
+                Lanjut Serah Terima
               </Button>
               <Button variant="secondary" size="sm" block onClick={resetForNext}>
                 Segel kantong lain
@@ -173,16 +148,10 @@ export default function LokasiSegel() {
           </section>
         ) : (
           <form onSubmit={handleSave} className="card space-y-4 p-4">
-            <div>
-              <h2 className="font-heading text-[16px] font-semibold text-deep">Segel &amp; Timbang Kantong</h2>
-              <p className="mt-0.5 text-[12px] text-ink-2">
-                Tarik kantong penuh, pasang segel bernomor, lalu gantung pada timbangan gantung di samping kotak.
-              </p>
-            </div>
+            <h2 className="font-heading text-[16px] font-semibold text-deep">Segel &amp; Timbang</h2>
 
-            {/* 1. Pilih Kantong */}
             <fieldset>
-              <legend className="mb-1.5 text-[12px] font-semibold text-deep">1. Pilih kantong kompartemen</legend>
+              <legend className="mb-1.5 text-[13px] font-medium text-deep">1. Kantong</legend>
               <div className="grid grid-cols-3 gap-2">
                 {(['A', 'B', 'C'] as Compartment[]).map((key) => {
                   const comp = COMPARTMENTS[key];
@@ -194,8 +163,8 @@ export default function LokasiSegel() {
                       onClick={() => setCompartment(key)}
                       aria-pressed={active}
                       className={cx(
-                        'flex min-h-[68px] flex-col items-center justify-center rounded-input border-2 p-2 text-center transition',
-                        active ? 'shadow-card' : 'border-line bg-surface opacity-85',
+                        'flex min-h-[68px] flex-col items-center justify-center rounded-input border-2 p-2 transition',
+                        active ? 'shadow-card' : 'border-line bg-surface opacity-80',
                       )}
                       style={active ? { borderColor: comp.color, backgroundColor: comp.softBg } : undefined}
                     >
@@ -205,7 +174,7 @@ export default function LokasiSegel() {
                       >
                         {key}
                       </span>
-                      <span className="mt-1 text-[11px] font-semibold text-deep">
+                      <span className="mt-1 text-[11.5px] font-semibold text-deep">
                         {key === 'A' ? 'B3 Khusus' : key === 'B' ? 'Obat Lain' : 'Dus/Brosur'}
                       </span>
                     </button>
@@ -214,35 +183,27 @@ export default function LokasiSegel() {
               </div>
             </fieldset>
 
-            {/* 2. Nomor Segel */}
             <div>
-              <label htmlFor="seal-number" className="mb-1 block text-[12px] font-semibold text-deep">
-                2. Nomor segel kantong
+              <label htmlFor="seal-number" className="mb-1 block text-[13px] font-medium text-deep">
+                2. Nomor segel
               </label>
-              <p id="seal-hint" className="mb-1 text-[11px] text-ink-2">
-                Format standar: <span className="font-mono font-semibold">#00412-A-017</span>
-              </p>
               <input
                 id="seal-number"
-                name="sealNumber"
                 type="text"
                 required
-                aria-describedby="seal-hint"
                 value={sealNumber}
                 onChange={(e) => setSealNumber(e.target.value.toUpperCase())}
                 className="input font-mono font-semibold"
               />
             </div>
 
-            {/* 3. Berat (kg) */}
             <div>
-              <label htmlFor="bag-weight" className="mb-1 block text-[12px] font-semibold text-deep">
+              <label htmlFor="bag-weight" className="mb-1 block text-[13px] font-medium text-deep">
                 3. Berat timbangan gantung (kg)
               </label>
               <div className="relative">
                 <input
                   id="bag-weight"
-                  name="weightKg"
                   type="text"
                   inputMode="decimal"
                   required
@@ -251,9 +212,8 @@ export default function LokasiSegel() {
                     setWeightInput(e.target.value);
                     setWeightError(null);
                   }}
-                  placeholder="Contoh: 2,4"
+                  placeholder="2,4"
                   aria-invalid={Boolean(weightError)}
-                  aria-describedby={weightError ? 'weight-err' : undefined}
                   className="input pr-12 font-heading text-[18px] font-bold"
                 />
                 <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-small font-semibold text-ink-2">
@@ -261,14 +221,14 @@ export default function LokasiSegel() {
                 </span>
               </div>
               {weightError && (
-                <p id="weight-err" role="alert" className="mt-1 text-[12px] font-medium text-compA">
+                <p role="alert" className="mt-1 text-[12px] font-medium text-compA">
                   {weightError}
                 </p>
               )}
             </div>
 
             <Button type="submit" variant="gradient" block icon={<Scale size={18} />}>
-              Simpan Segel &amp; Timbang
+              Simpan
             </Button>
           </form>
         )}

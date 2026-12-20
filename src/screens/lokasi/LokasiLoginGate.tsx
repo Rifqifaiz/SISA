@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, LogIn, ShieldCheck, Store } from 'lucide-react';
+import { LogIn, Store } from 'lucide-react';
 import { AppHeader, Screen } from '../../components/Screen';
 import { Button } from '../../components/Button';
 import { DROPBOX_POINTS } from '../../data/dropboxPoints';
 import { useSisa } from '../../store/SisaContext';
 
-/** Pintu masuk khusus Permukaan 2: Aplikasi Lokasi (TTK / Apoteker Tuan Rumah). */
+/** Pintu masuk khusus Permukaan 2: Aplikasi Lokasi (ringkas & bersih). */
 export default function LokasiLoginGate() {
   const { activeLocationCode, loginLokasi, showToast } = useSisa();
   const [pointCode, setPointCode] = useState(activeLocationCode || '#00412');
@@ -17,71 +17,44 @@ export default function LokasiLoginGate() {
     e.preventDefault();
     setPinError(null);
     if (pinCode.trim().length < 4) {
-      setPinError('Masukkan 4 digit PIN titik lokasi (contoh simulasi: 0412).');
+      setPinError('Masukkan 4 digit PIN (contoh: 0412).');
       return;
     }
     const point = DROPBOX_POINTS.find((p) => p.code === pointCode) ?? DROPBOX_POINTS[0];
     loginLokasi({ staffName, pointCode, pinCode });
-    showToast(`Login berhasil: ${point.name} (${point.code})`);
+    showToast(`Login berhasil: ${point.name}`);
   };
 
   return (
-    <Screen
-      header={
-        <AppHeader
-          title="Login Aplikasi Lokasi"
-          subtitle="Permukaan 2 · Apotek & Klinik Kampus"
-          back="/peran"
-          roleSwitch={false}
-        />
-      }
-    >
-      <div className="space-y-4 px-4 py-5">
-        <section className="rounded-card bg-deep p-4 text-white shadow-card">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-input bg-white/15 text-light">
-              <Store size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.6px] text-light">
-                2 · Portal Tuan Rumah Dropbox
-              </p>
-              <h2 className="font-heading text-[16px] font-bold">Akses Petugas TTK / Apoteker</h2>
-            </div>
+    <Screen header={<AppHeader title="Aplikasi Lokasi" subtitle="Apotek & Klinik Kampus" back="/peran" roleSwitch={false} />}>
+      <div className="space-y-4 px-4 py-6">
+        <div className="flex items-center gap-3 px-1">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-card bg-deep text-light">
+            <Store size={22} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="font-heading text-[18px] font-bold text-deep">Login Petugas Lokasi</h2>
+            <p className="text-[13px] text-ink-2">Segel &amp; timbang kantong (&lt; 1 menit).</p>
           </div>
-          <p className="mt-2.5 text-[12px] leading-5 text-white/85">
-            Khusus petugas lokasi mitra untuk memantau isi kotak A/B/C, menyegel &amp; menimbang kantong (&lt; 1 menit),
-            dan tanda tangan serah terima B3.
-          </p>
-        </section>
+        </div>
 
         <form onSubmit={handleSubmit} className="card space-y-3.5 p-4">
-          <div className="flex items-center gap-2 text-[12px] font-medium text-mid">
-            <KeyRound size={15} aria-hidden="true" />
-            <span>Kredensial simulasi sudah terisi — tinggal klik Masuk.</span>
-          </div>
-
           <div>
-            <label htmlFor="lok-point" className="mb-1 block text-[12px] font-semibold text-deep">
-              Titik Apotek / Klinik Kampus
+            <label htmlFor="lok-point" className="mb-1 block text-[13px] font-medium text-deep">
+              Lokasi Dropbox
             </label>
-            <select
-              id="lok-point"
-              value={pointCode}
-              onChange={(e) => setPointCode(e.target.value)}
-              className="input"
-            >
+            <select id="lok-point" value={pointCode} onChange={(e) => setPointCode(e.target.value)} className="input">
               {DROPBOX_POINTS.map((p) => (
                 <option key={p.code} value={p.code}>
-                  {p.name} · Titik {p.code}
+                  {p.name} · {p.code}
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label htmlFor="lok-staff" className="mb-1 block text-[12px] font-semibold text-deep">
-              Nama Petugas (TTK / Apoteker)
+            <label htmlFor="lok-staff" className="mb-1 block text-[13px] font-medium text-deep">
+              Nama Petugas
             </label>
             <input
               id="lok-staff"
@@ -94,8 +67,8 @@ export default function LokasiLoginGate() {
           </div>
 
           <div>
-            <label htmlFor="lok-pin" className="mb-1 block text-[12px] font-semibold text-deep">
-              PIN Akses Titik Dropbox (4 digit)
+            <label htmlFor="lok-pin" className="mb-1 block text-[13px] font-medium text-deep">
+              PIN Titik (4 digit)
             </label>
             <input
               id="lok-pin"
@@ -121,14 +94,6 @@ export default function LokasiLoginGate() {
             Masuk Aplikasi Lokasi
           </Button>
         </form>
-
-        <div className="flex items-start gap-2 rounded-card border border-line bg-tint/60 p-3 text-[11px] text-deep">
-          <ShieldCheck size={15} className="mt-0.5 shrink-0 text-mid" aria-hidden="true" />
-          <span>
-            Sesi Aplikasi Lokasi terpisah dari Web Warga, Konsol Operator, dan Portal PBF. Nol beban edukasi manual di
-            meja apotek.
-          </span>
-        </div>
       </div>
     </Screen>
   );

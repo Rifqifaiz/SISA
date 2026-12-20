@@ -254,12 +254,12 @@ export default function Splash() {
         </div>
       </div>
 
-      {/* Bagian bawah: CTA Mulai + label prototipe wajib */}
-      <div className="sisa-rise relative z-10 flex w-full max-w-[344px] flex-col items-center gap-2.5" style={{ animationDelay: '760ms' }}>
+      {/* Bagian bawah: CTA Mulai yang bersih */}
+      <div className="sisa-rise relative z-10 flex w-full max-w-[344px] flex-col items-center gap-2" style={{ animationDelay: '760ms' }}>
         <button
           type="button"
           onClick={enterApp}
-          className="relative flex min-h-[50px] w-full items-center justify-center gap-2 overflow-hidden rounded-btn bg-card text-[15px] font-semibold text-deep shadow-lift transition-transform duration-150 active:scale-[0.98]"
+          className="relative flex min-h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-btn bg-card text-[15px] font-semibold text-deep shadow-lift transition-transform duration-150 active:scale-[0.98]"
         >
           <span
             aria-hidden="true"
@@ -268,15 +268,11 @@ export default function Splash() {
               paused && 'sisa-orbit-paused',
             )}
           />
-          <span className="relative">Mulai Prototipe</span>
+          <span className="relative">Mulai</span>
           <ArrowRight size={18} className="relative text-mid" aria-hidden="true" />
         </button>
 
-        <p className="text-[11px] text-white/75">Paket ABSO Terkelola · Catalyst 2027</p>
-
-        <span className="rounded-full bg-deep/50 px-3 py-1 text-[11px] font-medium text-white">
-          Prototipe · Data simulasi
-        </span>
+        <p className="text-[11.5px] text-white/75">Paket ABSO Terkelola · Catalyst 2027</p>
       </div>
     </div>
   );
